@@ -140,6 +140,7 @@ async def recall_context(account: str, question: str, *, datasets=None) -> list[
                 _profiles[name.casefold(), dataset] = (monotonic() + 120, texts)
         return texts
 
+    wanted = list(names)
     batches = await asyncio.gather(*(fetch(d) for d in names))
     log.info("context total %.2fs", monotonic() - start)
     snippets = []
@@ -154,6 +155,17 @@ async def recall_context(account: str, question: str, *, datasets=None) -> list[
                 text = _account_excerpt(dataset, text, account)
             if text:
                 snippets.append({"dataset": "spending" if dataset == "life_events" else dataset, "text": text})
+    if account:
+        # A slow, failed or partial recall must never hide a customer's static profile: the same
+        # synthetic source files are the fallback, so replies don't degrade to an error message.
+        have = {s["dataset"] for s in snippets}
+        for dataset in wanted:
+            if dataset in FILES and dataset not in have:
+                raw = f"Source: {FILES[dataset]}\n" + (DATA / FILES[dataset]).read_text(encoding="utf-8")
+                text = _account_excerpt(dataset, raw, account)
+                if text:
+                    log.warning("recall %s unavailable for %s, used source file", dataset, account)
+                    snippets.append({"dataset": dataset, "text": text})
     return snippets
 
 
@@ -291,10 +303,11 @@ async def _clear():
         for name in DYNAMIC:
             _snapshot[name].clear()
     CLOCK.with_name("followups.jsonl").unlink(missing_ok=True)
-    for dataset in await cognee.datasets.list_datasets():
-        if dataset.name in DYNAMIC:
-            if await cognee.datasets.list_data(dataset.id):
-                await cognee.datasets.empty_dataset(dataset.id)
+    async def clear(dataset):
+        if await cognee.datasets.list_data(dataset.id):
+            await cognee.datasets.empty_dataset(dataset.id)
+
+    await asyncio.gather(*(clear(d) for d in await cognee.datasets.list_datasets() if d.name in DYNAMIC))
     CLOCK.unlink(missing_ok=True)
 
 

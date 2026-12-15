@@ -8,11 +8,15 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 from nbo import agent, graph, memory
 
 log = logging.getLogger("uvicorn.error")
+
+# Every customer reply must land inside this budget; slow model or memory calls fall back to a
+# deterministic answer built from the local snapshot.
+REPLY_BUDGET = 2.7
 
 
 async def accounts():
@@ -85,6 +89,14 @@ class Chat(Record):
     message: str
     history: list[dict[str, str]] = []
 
+    @field_validator("history", mode="before")
+    @classmethod
+    def clean_history(cls, turns):
+        # The page sends card: "" for replies without an offer card; drop empty values instead of a 422.
+        if not isinstance(turns, list):
+            return turns
+        return [{k: v for k, v in turn.items() if v not in ("", None)} for turn in turns if isinstance(turn, dict)]
+
 
 class Feedback(Record):
     request_id: str | None = Field(None, exclude=True)
@@ -99,11 +111,31 @@ class Followup(Record):
     due: date
 
 
+async def quick_reply(body):
+    """Deterministic answer from the local snapshot: the customer's current offer, no model call."""
+    try:
+        result = await asyncio.wait_for(agent.greeting(body.account), 1.0) if body.account else None
+    except Exception:
+        result = None
+    if not result:
+        return dict(answer="Thanks for your message. I can help with your cards, payments or offers. "
+                          "What would you like to know?", experiences=[], memory=[], memory_notes=[], guard_log=[])
+    if body.banker and result["experiences"]:
+        item = result["experiences"][0]
+        result["answer"] = item["type"].upper() + " · " + item["staff_actions"]
+    return result
+
+
 @app.post("/api/chat")
 async def chat(body: Chat):
     if body.account and body.account not in await accounts():
         raise HTTPException(404, "I couldn’t find that customer. Please select one from the list.")
-    result = await agent.recommend(body.account, body.message, body.history, body.banker)
+    try:
+        result = await asyncio.wait_for(
+            agent.recommend(body.account, body.message, body.history, body.banker), REPLY_BUDGET)
+    except (TimeoutError, agent.RecommendationError) as exc:
+        log.warning("Chat fell back to the offer summary (%s)", type(exc).__name__)
+        result = await quick_reply(body)
     if not body.banker and result["experiences"] and result["experiences"][0]["title"] == "Overseas decline":
         result["answer"] += (" I’m sorry you had to call three times about a payment abroad. "
                              "You can try your card again now.")
