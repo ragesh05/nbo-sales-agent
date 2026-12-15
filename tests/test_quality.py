@@ -80,3 +80,25 @@ class QualityTests(IsolatedAsyncioTestCase):
             self.assertEqual(card["title"], title)
             self.assertIn(card["staff_actions"], result["answer"])
             self.assertNotIn("Pause", card["customer_message"])
+
+    async def test_decline_report_vs_unavailable_fee_request(self):
+        account = "Emily Carter"
+        hits = [dict(dataset=k, text=memory._account_excerpt(k, (memory.DATA / path).read_text(), account))
+                for k, path in memory.FILES.items()]
+        with patch.object(memory, "recall_context", AsyncMock(return_value=hits)), \
+             patch.object(memory, "_record", AsyncMock()) as record:
+            report = await agent.recommend(account, "My card was declined abroad", [])
+            record.assert_not_awaited()
+            card, = report["experiences"]
+            self.assertEqual(card["type"], "serve")
+            for word in ("unblock", "refund"):
+                self.assertIn(word, card["customer_message"].lower())
+            for phrase in ("last week", "fee"):
+                self.assertIn(phrase, report["answer"].lower())
+            self.assertRegex(report["answer"].lower(), r"(three|3) times")
+            request = await agent.recommend(account, "Can you waive the annual fee on my travel card?", [])
+            record.assert_awaited_once()
+            self.assertEqual(record.await_args.args[:2], ("customer_requests", account))
+            self.assertIn("annual fee", record.await_args.args[2].lower())
+            self.assertIn("saved", request["answer"])
+            self.assertFalse(request["experiences"])

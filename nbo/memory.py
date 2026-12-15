@@ -4,7 +4,7 @@ from time import monotonic
 import json
 import logging
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 import cognee
+from cognee.modules.retrieval.exceptions.exceptions import NoDataError
 
 DATA = ROOT / "data"
 FILES = {
@@ -91,6 +92,12 @@ async def recall(*args, **kwargs):
     for attempt in range(2):
         try:
             return await asyncio.wait_for(cognee.recall(*args, **kwargs), 12)
+        except NoDataError:
+            # A dataset can be visible before its first chunk has been indexed.
+            if attempt:
+                raise
+            async with _write_lock:
+                await asyncio.sleep(.1)
         except (RuntimeError, TimeoutError, ConnectionError):
             if attempt:
                 raise
@@ -121,7 +128,7 @@ async def recall_context(account: str, question: str, *, datasets=None) -> list[
             auto_route=False,
             scope="graph",
         )
-        log.info("recall %s %.2fs", dataset, monotonic() - then)
+        log.info("recall %s %.2fs (%d chunks)", dataset, monotonic() - then, len(hits))
         texts = [hit.text.strip() for hit in hits]
         if static and texts:
             # A single profile chunk can cover multiple customers. Filter again on every read.
@@ -147,7 +154,9 @@ async def recall_context(account: str, question: str, *, datasets=None) -> list[
 
 
 async def _record(dataset, account, message):
-    record = f"Account: {account}\nOn {today().isoformat()}, {message}"
+    # Keep repeated demo requests distinct in Cognee's content-addressed index after reset.
+    stamp = f"Recorded: {datetime.now(timezone.utc).isoformat()}\n" if dataset == "customer_requests" else ""
+    record = f"Account: {account}\n{stamp}On {today().isoformat()}, {message}"
     await save(dataset, record)
 
 
@@ -186,7 +195,10 @@ async def launch():
     day = today() + timedelta(days=30)
     CLOCK.parent.mkdir(exist_ok=True)
     await save("campaigns", f"Campaign TRAVEL-FEE-WAIVE launched {day}: Voyager Travel Card annual fee "
-               "($95) waived for one year for existing cardholders with marketing consent; apply on request.")
+               "($95) waived for one year for existing cardholders with marketing consent; apply on request.\n"
+               "Customer name: Annual fee waiver on your Voyager Travel Card\n"
+               "Customer offer: Would you like us to waive your $95 annual fee for one year?\n"
+               "Type: serve\nRequires ownership: Voyager Travel Card")
     tmp = CLOCK.with_suffix(".tmp")
     tmp.write_text(json.dumps({"today": str(day)}))
     tmp.replace(CLOCK)

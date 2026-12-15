@@ -124,12 +124,18 @@ async def feedback(body: Feedback):
         due = memory.today() + timedelta(days=max(0, int(maturity[1]) - 7))
         await memory.remember_followup(body.account, "Deposit renewal call-back", due)
         message = f"Your banker call-back is scheduled for {due}."
-    elif body.outcome == "accepted" and body.title == agent.WAIVER:
-        hits = await memory.recall_context(body.account, "Annual fee waiver")
-        if not agent.voyager_eligible(hits) or not any(
-                h["dataset"] == "campaigns" and "Voyager Travel Card annual fee" in h["text"] for h in hits):
-            raise HTTPException(409, "I couldn’t verify this waiver. Please ask a banker to review it.")
-        message = "Your annual fee waiver is now applied to your Voyager Travel Card."
+    elif body.outcome == "accepted":
+        hits = await memory.recall_context(body.account, body.title)
+        campaign = next((h["text"] for h in hits if h["dataset"] == "campaigns"
+                         and agent.field(h["text"], "Customer name") == body.title), None)
+        if campaign:
+            required = agent.field(campaign, "Requires ownership")
+            owned = [agent.field(h["text"], "Owned") for h in hits if h["dataset"] == "customers"]
+            service = agent.field(campaign, "Type") == "serve"
+            if (required and required not in owned) or not agent.campaign_allowed(
+                    hits, agent.decisions(hits), body.title, service):
+                raise HTTPException(409, "I couldn’t verify this offer. Please ask a banker to review it.")
+            message = body.title + " is now applied."
     await memory.remember_feedback(**body.model_dump())
     return {"saved": True, "message": message}
 
