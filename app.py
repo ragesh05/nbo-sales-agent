@@ -51,6 +51,9 @@ app.get("/api/accounts")(accounts)
 async def errors(request, call_next):
     try:
         return await asyncio.wait_for(call_next(request), 120)
+    except agent.RecommendationError as exc:
+        log.error("Recommendation failed: %s", exc)
+        return JSONResponse({"detail": str(exc)}, 502)
     except TimeoutError:
         log.warning("Timeout on %s", request.url.path)
         return JSONResponse({"detail": "Operation timed out. Check memory before retrying."}, 504)
