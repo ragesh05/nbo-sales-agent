@@ -56,7 +56,7 @@ async def recall_context(account: str, question: str) -> list[dict[str, str]]:
         if dataset not in available:
             continue
         hits = await cognee.recall(
-            f"{account} {question}".strip(),
+            f"feedback outcomes for {account}" if dataset == "feedback" else f"{account} {question}".strip(),
             datasets=[dataset],
             query_type=cognee.SearchType.CHUNKS,
             auto_route=False,

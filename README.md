@@ -12,3 +12,11 @@ All four files contain fictional data.
 - [catalog_offer_rules.md](data/catalog_offer_rules.md) lists products, prices, and rules for renewal offers.
 - [customers.md](data/customers.md) describes customer accounts and seat counts by product.
 - [purchases.csv](data/purchases.csv) tracks purchases by account, date, product, plan, seats, amount, and status.
+
+## Design decision: memory-guarded ranking
+
+We first asked one prompt to interpret recalled snippets, rank offers and explain feedback. After a restart, Cognee returned Nell’s objection to Analytics Pro for 60 users at Brightline Logistics. She wanted no new spend before the January renewal. The model omitted Analytics but never explained why. It also recommended two plans Brightline already owned, CRM Business (80 seats) and Support Desk Standard (20 seats).
+
+Feedback now gets its own account-specific Cognee query. A first JSON call extracts current entitlements, feedback events, objections, preferences and budget notes with source IDs. A second call proposes offers from that state and the recalled catalog.
+
+Python removes owned product and plan pairs while allowing upgrades. It also removes products rejected within 90 days unless the extracted state cites a resolving change. Follow-ons for accepted products gain 10 points up to 100. Python sorts the remaining offers, prepends a memory sentence for each feedback event and logs removals for the expandable guard details. These checks depend on the completeness of recall and extraction.

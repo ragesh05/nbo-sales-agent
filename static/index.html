@@ -38,6 +38,9 @@ aside button{width:100%}
 #composer button{font-size:19px;padding:6px 14px}
 .me,.answer,.snippet{white-space:pre-wrap}
 .me{margin:16px 0 22px auto;width:fit-content;max-width:85%;padding:11px 16px;background:#eaf2ff;border-radius:16px 16px 3px 16px}
+.learned{background:#fff4cc;color:#573f06;border-left:4px solid #d89c16;padding:12px;margin:10px 0;border-radius:6px}
+.guard{font-size:.85rem;margin:8px 0}
+.guard summary{cursor:pointer}
 .answer{margin:8px 0 16px}
 article{background:white;border:1px solid #dfe6ef;border-radius:14px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
 .badge{display:inline-block;font-size:12px;font-weight:600;background:#e7efff;color:#215cba;padding:3px 8px;border-radius:7px;margin-right:6px}
@@ -194,7 +197,22 @@ async function send(message){
     if(token!==generation)return
     messages.push({role:'user',content:message},{role:'assistant',content:JSON.stringify({answer:result.answer,offers:result.offers})})
     status.textContent='✦ NBO Sales Agent'
-    add(thread,'div',result.answer,'answer')
+    const notes=result.memory_notes||[]
+    let answer=result.answer
+    if(notes.length){
+      const banner=add(thread,'div','','learned')
+      add(banner,'strong','Learned from your feedback')
+      notes.forEach(note=>add(banner,'div',note))
+      const prefix=notes.join('\n')
+      if(answer.startsWith(prefix))answer=answer.slice(prefix.length).trimStart()
+    }
+    if(answer)add(thread,'div',answer,'answer')
+    const log=result.guard_log||[]
+    if(log.length){
+      const details=add(thread,'details','','guard')
+      add(details,'summary','Guard: '+log[0]+(log.length>1?' +'+(log.length-1)+' more':''))
+      log.forEach(entry=>add(details,'div',entry))
+    }
     add(thread,'button','View memory').onclick=()=>showMemory(result)
     result.offers.forEach(o=>card(result,o,account))
     showMemory(result)
