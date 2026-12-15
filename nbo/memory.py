@@ -1,3 +1,6 @@
+import asyncio
+from functools import wraps
+from time import monotonic
 import json
 import logging
 import re
@@ -22,7 +25,7 @@ DATASETS = {**FILES, "customer_requests": None, "campaigns": None, "feedback": N
 
 
 async def recall_build(question):
-    hits = await cognee.recall(question, datasets=["build_history"],
+    hits = await recall(question, datasets=["build_history"],
                                query_type=cognee.SearchType.CHUNKS,
                                auto_route=False, scope="graph")
     return [{"id": f"S{i}", "dataset": "build_history", "text": hit.text.strip()}
@@ -72,22 +75,65 @@ def _account_excerpt(dataset, text, account):
     return text
 
 
+_profiles = {}
+_write_lock = asyncio.Lock()
+
+
+def serialized(fn):
+    @wraps(fn)
+    async def wrapped(*args, **kwargs):
+        async with _write_lock:
+            return await fn(*args, **kwargs)
+    return wrapped
+
+
+async def recall(*args, **kwargs):
+    for attempt in range(2):
+        try:
+            return await asyncio.wait_for(cognee.recall(*args, **kwargs), 12)
+        except (RuntimeError, TimeoutError, ConnectionError):
+            if attempt:
+                raise
+            await asyncio.sleep(.25)
+
+
+log = logging.getLogger("uvicorn.error")
+
+
 async def recall_context(account: str, question: str, *, datasets=None) -> list[dict[str, str]]:
+    start = monotonic()
     available = {d.name for d in await cognee.datasets.list_datasets()}
-    snippets = []
-    for dataset in DATASETS if datasets is None else datasets:
-        if dataset == "build_history" or dataset not in available:
-            continue
-        hits = await cognee.recall(
-            f"feedback outcomes for {account}" if dataset == "feedback" else f"{account} {question}".strip(),
+    names = [d for d in (DATASETS if datasets is None else datasets)
+             if d != "build_history" and d in available]
+    query = f"{account} {question}".strip()
+
+    async def fetch(dataset):
+        static = account and dataset in FILES and dataset != "playbook"
+        key = (account.casefold(), dataset)
+        if static and key in _profiles and monotonic() < _profiles[key][0]:
+            return _profiles[key][1]
+        then = monotonic()
+        hits = await recall(
+            f"feedback outcomes for {account}" if dataset == "feedback" else query,
             datasets=[dataset],
-            top_k=100 if dataset in ("feedback", "customer_requests") else 15,
+            top_k=4 if dataset in FILES else 100,
             query_type=cognee.SearchType.CHUNKS,
             auto_route=False,
             scope="graph",
         )
-        for hit in hits:
-            text = hit.text.strip()
+        log.info("recall %s %.2fs", dataset, monotonic() - then)
+        texts = [hit.text.strip() for hit in hits]
+        if static and texts:
+            # A single profile chunk can cover multiple customers. Filter again on every read.
+            for name in re.findall(r"^## (.+)$", "\n".join(texts), re.M):
+                _profiles[name.casefold(), dataset] = (monotonic() + 120, texts)
+        return texts
+
+    batches = await asyncio.gather(*(fetch(d) for d in names))
+    log.info("context total %.2fs", monotonic() - start)
+    snippets = []
+    for dataset, texts in zip(names, batches):
+        for text in texts:
             if dataset == "customers" and not account:
                 names = re.findall(r"^## (.+)$", text, re.M)
                 matches = [n for n in names if n.casefold() in question.casefold()]
@@ -105,14 +151,20 @@ async def _record(dataset, account, message):
     await save(dataset, record)
 
 
+@serialized
 async def save(dataset, record):
+    start = monotonic()
     await cognee.remember(record, dataset_name=dataset, self_improvement=False)
+    log.info("remember %s %.2fs", dataset, monotonic() - start)
+    start = monotonic()
     try:
         await cognee.improve(dataset=dataset)
     except Exception as exc:
         logging.getLogger(__name__).warning(
             "Saved record but could not improve %s (%s)", dataset, type(exc).__name__
         )
+    finally:
+        log.info("improve %s %.2fs", dataset, monotonic() - start)
 
 
 async def remember_feedback(account, title, type, outcome, reason):
@@ -140,7 +192,9 @@ async def launch():
     tmp.replace(CLOCK)
 
 
+@serialized
 async def reset():
+    CLOCK.with_name("followups.jsonl").unlink(missing_ok=True)
     for dataset in await cognee.datasets.list_datasets():
         if dataset.name in {"campaigns", "customer_requests", "feedback", "followups"}:
             if await cognee.datasets.list_data(dataset.id):
@@ -151,6 +205,6 @@ async def reset():
 async def campaigns(query):
     if "campaigns" not in {d.name for d in await cognee.datasets.list_datasets()}:
         return []
-    hits = await cognee.recall(query, datasets=["campaigns"], query_type=cognee.SearchType.CHUNKS,
+    hits = await recall(query, datasets=["campaigns"], query_type=cognee.SearchType.CHUNKS,
                                auto_route=False, scope="graph", top_k=100)
     return [h.text.strip() for h in hits]

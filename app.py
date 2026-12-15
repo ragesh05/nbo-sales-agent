@@ -2,7 +2,7 @@ import asyncio
 import logging
 import re
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
@@ -19,7 +19,7 @@ async def recall(dataset, query):
     cognee = memory.cognee
     if dataset not in {d.name for d in await cognee.datasets.list_datasets()}:
         return []
-    return await cognee.recall(query, datasets=[dataset], query_type=cognee.SearchType.CHUNKS,
+    return await memory.recall(query, datasets=[dataset], query_type=cognee.SearchType.CHUNKS,
                                auto_route=False, scope="graph")
 
 
@@ -35,7 +35,9 @@ async def accounts():
 async def lifespan(app):
     app.state.names = None
     try:
-        await asyncio.wait_for(accounts(), 45)
+        names = await asyncio.wait_for(accounts(), 45)
+        if names:
+            await memory.recall_context(names[0], "Service needs", datasets=memory.FILES)
     except Exception as exc:
         log.warning("Account recall failed (%s), will retry on request", type(exc).__name__)
     yield
@@ -54,15 +56,17 @@ async def errors(request, call_next):
         return JSONResponse({"detail": str(exc)}, 502)
     except TimeoutError:
         log.warning("Timeout on %s", request.url.path)
-        return JSONResponse({"detail": "Operation timed out. Check memory before retrying."}, 504)
+        return JSONResponse({"detail": "That took longer than expected. Please try again in a moment."}, 504)
     except Exception as exc:
         log.error("%s failed (%s)", request.url.path, type(exc).__name__)
-        return JSONResponse({"detail": "Request failed. Check Cognee and model configuration."}, 503)
+        return JSONResponse({"detail": "I couldn’t reach the banking service. Please try again shortly."}, 503)
 
 
 @app.exception_handler(RequestValidationError)
 async def invalid(request, exc):
     error = exc.errors()[0]
+    if error["loc"][-1] == "message":
+        return JSONResponse({"detail": "Please enter a message."}, 422)
     return JSONResponse({"detail": f"{error['loc'][-1]} is invalid or missing."}, 422)
 
 
@@ -102,13 +106,32 @@ class Followup(Record):
 
 @app.post("/api/chat")
 async def chat(body: Chat):
+    if body.account and body.account not in await accounts():
+        raise HTTPException(404, "I couldn’t find that customer. Please select one from the list.")
     return await agent.recommend(body.account, body.message, body.history, body.banker)
 
 
 @app.post("/api/feedback")
 async def feedback(body: Feedback):
+    if body.account not in await accounts():
+        raise HTTPException(404, "Please select a customer from the list.")
+    message = "Thanks, I’ve saved your preference."
+    if body.outcome == "accepted" and body.title == "Deposit renewal":
+        records = await memory.recall_context(body.account, "Deposit maturity", datasets=["billing"])
+        maturity = next((re.search(r"deposit matures in (\d+) days", h["text"]) for h in records), None)
+        if not maturity:
+            raise HTTPException(409, "Please check the maturity date with your banker.")
+        due = memory.today() + timedelta(days=max(0, int(maturity[1]) - 7))
+        await memory.remember_followup(body.account, "Deposit renewal call-back", due)
+        message = f"Your banker call-back is scheduled for {due}."
+    elif body.outcome == "accepted" and body.title == agent.WAIVER:
+        hits = await memory.recall_context(body.account, "Annual fee waiver")
+        if not agent.voyager_eligible(hits) or not any(
+                h["dataset"] == "campaigns" and "Voyager Travel Card annual fee" in h["text"] for h in hits):
+            raise HTTPException(409, "I couldn’t verify this waiver. Please ask a banker to review it.")
+        message = "Your annual fee waiver is now applied to your Voyager Travel Card."
     await memory.remember_feedback(**body.model_dump())
-    return {"saved": True}
+    return {"saved": True, "message": message}
 
 
 @app.post("/api/followup")

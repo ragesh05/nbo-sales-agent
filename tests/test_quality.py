@@ -1,0 +1,82 @@
+import asyncio
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, patch
+
+from httpx import ASGITransport, AsyncClient
+
+import app
+from nbo import agent, memory
+
+
+class QualityTests(IsolatedAsyncioTestCase):
+    def test_lost_card(self):
+        rule = (memory.DATA / memory.FILES["playbook"]).read_text()
+        answer = agent.direct_reply("I lost my card", [
+            dict(dataset="playbook", text=rule),
+            dict(dataset="care", text="Need: Overseas decline")])
+        for word in ("freeze", "replacement", "confirm"):
+            self.assertIn(word, answer)
+        self.assertNotIn("unblock", answer)
+
+    def test_nonsense(self):
+        self.assertIn("didn’t understand", agent.direct_reply("asdkjh qwe 123 ???", []))
+
+    def test_card_not_repeated(self):
+        card = [dict(title="Overseas decline")]
+        history = [dict(role="assistant", card=card[0]["title"])]
+        self.assertEqual(agent.visible_cards(card, [], history, "thanks"), [])
+        self.assertEqual(agent.visible_cards(card, [], history, "help"), card)
+        for outcome in ("accepted", "rejected"):
+            event = SimpleNamespace(reported=True, title=card[0]["title"], outcome=outcome)
+            self.assertEqual(agent.visible_cards(card, [event], history, "help"), [])
+
+    async def test_unknown_customer(self):
+        with patch.object(app, "accounts", AsyncMock(return_value=["Emily Carter"])), \
+             patch.object(agent, "recommend", AsyncMock()) as recommend:
+            async with AsyncClient(transport=ASGITransport(app=app.app), base_url="http://test") as client:
+                response = await client.post("/api/chat", json=dict(account="Nobody", message="hi"))
+            self.assertEqual(response.status_code, 404)
+            recommend.assert_not_called()
+
+    async def test_concurrent_recall(self):
+        names = {"playbook", "feedback", "customer_requests", "campaigns", "followups"}
+        started = set()
+        ready = asyncio.Event()
+
+        async def recall(query, datasets, **kwargs):
+            started.update(datasets)
+            if started == names:
+                ready.set()
+            await asyncio.wait_for(ready.wait(), 1)
+            return []
+
+        available = [SimpleNamespace(name=n) for n in names]
+        with patch.object(memory.cognee.datasets, "list_datasets", AsyncMock(return_value=available)), \
+             patch.object(memory.cognee, "recall", recall):
+            await memory.recall_context("Emily Carter", "hi")
+        self.assertEqual(started, names)
+
+    async def test_parallel_banker_requests_retry_transient_failure(self):
+        failed = False
+
+        async def recall(query, datasets, **kwargs):
+            nonlocal failed
+            if not failed:
+                failed = True
+                raise RuntimeError("busy")
+            await asyncio.sleep(0)
+            return [SimpleNamespace(text=(memory.DATA / memory.FILES[datasets[0]]).read_text())]
+
+        available = [SimpleNamespace(name=n) for n in memory.FILES]
+        with patch.object(memory, "_profiles", {}), \
+             patch.object(memory.cognee.datasets, "list_datasets", AsyncMock(return_value=available)), \
+             patch.object(memory.cognee, "recall", recall):
+            results = await asyncio.gather(*(
+                agent.recommend(name, "What should we do today?", [], banker=True)
+                for name in ("Jessica Miller", "Emily Carter")))
+        for result, title in zip(results, ("Payday alignment", "Overseas decline")):
+            card, = result["experiences"]
+            self.assertEqual(card["title"], title)
+            self.assertIn(card["staff_actions"], result["answer"])
+            self.assertNotIn("Pause", card["customer_message"])

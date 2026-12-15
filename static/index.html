@@ -63,6 +63,9 @@ section:has(.mine,article) #thread{flex:1;padding:12px 8px 16px 0}
 section:has(.mine,article) nav{margin:8px 0 12px;flex-wrap:nowrap;overflow:auto;justify-content:start;white-space:nowrap;scrollbar-width:thin}
 section:has(.mine,article) form{order:1}
 #status{order:2}
+#status.loading::after{content:"•••";letter-spacing:4px;display:inline-block;margin-left:6px;animation:breathe .75s ease-in-out infinite alternate}
+@keyframes breathe{to{opacity:.25;transform:translateY(-3px)}}
+#compose button:disabled{cursor:default}
 .mine{background:#242424;padding:12px 18px;border-radius:23px;margin:24px 0 24px auto;width:fit-content;max-width:85%}
 article,dialog{border:1px solid #2a2a2a;background:#111;border-radius:20px;padding:21px;color:inherit}
 article p{color:#ddd;margin:8px 0}
@@ -116,7 +119,7 @@ nav{max-height:18vh;overflow:auto;margin:6px 0}
 <section>
 <h1 id="welcome">Welcome</h1>
 <div id="thread" aria-live="polite"></div>
-<form id="compose"><input id="question" required placeholder="Ask about your account…" aria-label="Message"><button class="primary icon" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+<form id="compose"><input id="question" required placeholder="Ask about your account…" aria-label="Message"><button class="primary icon" aria-label="Send" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
 <nav id="chips"></nav>
 <div id="status" role="status"></div>
 </section></main>
@@ -175,18 +178,30 @@ async function api(path,data){
   if(!res.ok)throw Error(result.detail)
   return result
 }
+const question=$('question'), send=document.querySelector('#compose button')
+function validate(){
+  send.disabled=question.disabled || !question.value.trim()
+  send.title=send.disabled?'Enter a message to send':'Send'
+}
+question.oninput=validate
 async function run(fn){
   if(customer.disabled)return
-  const controls=document.querySelectorAll('button,select')
+  const controls=document.querySelectorAll('button,select,input')
   controls.forEach(el=>el.disabled=true)
-  $('status').textContent='One moment…'
+  $('status').classList.add('loading')
+  $('status').textContent='One moment'
   $('progress').textContent='One moment…'
   try{await fn();$('status').textContent=''}
   catch(e){$('status').textContent=e.message}
-  finally{$("progress").textContent=$("status").textContent;controls.forEach(el=>el.disabled=false)}
+  finally{$("progress").textContent=$("status").textContent;controls.forEach(el=>el.disabled=false)
+    $('status').classList.remove('loading')
+    validate()
+    thread.scrollTop=thread.scrollHeight
+  }
 }
 function card(item){
   const box=add(thread,'article')
+  box.dataset.title=item.title
   add(box,'small',item.type.toUpperCase(),item.type.toLowerCase())
   add(box,'h2',item.title)
   add(box,'p',item.action)
@@ -209,8 +224,11 @@ function card(item){
       }
       const reason=outcome==='accepted'?'I am interested':input.value.trim() || 'Not interested'
       run(async()=>{
-        await api('feedback',{account:customer.value,title:item.title,type:item.type,outcome,reason})
-        buttons.textContent='Preference saved · '+label
+        const saved=await api('feedback',{account:customer.value,title:item.title,type:item.type,outcome,reason})
+        for(const previous of thread.querySelectorAll('article')){
+          if(previous.dataset.title===item.title && previous!==box)previous.remove()
+        }
+        buttons.textContent=saved.message
       })
     }
   }
@@ -243,8 +261,9 @@ function ask(message){
     add(thread,'p',message,'mine')
     thread.scrollTop=thread.scrollHeight
     const r=await api('chat',{account:customer.value,message,banker,history:historyItems.slice(-10)})
-    historyItems.push({role:'user',content:message},{role:'assistant',content:r.answer})
+    historyItems.push({role:'user',content:message},{role:'assistant',content:r.answer,card:r.experiences[0]?.title||''})
     render(r)
+    requestAnimationFrame(()=>question.focus())
     thread.scrollTop=thread.scrollHeight
   })
 }
@@ -273,7 +292,9 @@ async function reset(){
     add(thread,'button',prompt).onclick=()=>ask(prompt)
     return
   }
-  render(await api('greeting?customer='+encodeURIComponent(customer.value)))
+  const greeting=await api('greeting?customer='+encodeURIComponent(customer.value))
+  render(greeting)
+  historyItems.push({role:'assistant',content:greeting.answer,card:greeting.experiences[0]?.title||''})
   for(const row of await api('followups?account='+encodeURIComponent(customer.value)))
     add($('tasks'),'p',row.text+' · '+row.due)
 }
@@ -283,6 +304,7 @@ $('personal').onclick=()=>run(()=>{banker=false;return reset()})
 function showBank(data){
   const box=$('campaigns')
   box.replaceChildren()
+  box.dataset.title=item.title
   add(box,'small','Demo date · '+data.today)
   for(const text of data.campaigns)add(box,'p',text)
   if(!data.campaigns.length)add(box,'p','No live campaigns')

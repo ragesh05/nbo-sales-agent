@@ -5,3 +5,6 @@ retain | Settlement support | Your relationship manager can help arrange faster 
 educate | Deposit renewal | One coordinated phone call with your banker to discuss a single low-risk option, a fixed deposit renewal ladder. | Phone | One week before maturity | billing,cx,care
 sell | No-FX-fee travel card | Consider a no-FX-fee travel card after service resolution with rising travel spend. | In-app | Later | marketing,spending
 sell | Savings plan | Consider a savings plan after a confirmed pay rise and consent. | In-app | Later | marketing,spending
+
+Lost or stolen card: Would you like us to freeze the card immediately and order a replacement? Please confirm before we proceed.
+Mortgage eligibility requires a banker review. Resolve missed payment timing first. Offer a conversation on request only, respect opt-outs and never imply approval.
