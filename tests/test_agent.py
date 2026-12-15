@@ -1,51 +1,62 @@
 from datetime import date, timedelta
 from unittest import TestCase
 
-from nbo.agent import Candidate, extract, guard
-from nbo.memory import _account_excerpt
+from nbo.agent import Assessment, decisions, guard
+from nbo.memory import _account_excerpt, DATA, FILES
 
 
 class BankingTests(TestCase):
-    def setUp(self):
-        self.today = date(2026, 12, 15)
-        self.hits = [{"dataset": "channels", "text": "Push | weekdays 16:00–19:00. Marketing opted in."}]
-        self.sale = Candidate(type="sell", title="Personal loan", action="Discuss options",
-                              score=100, citations=["S1"], reasons=["Requested"],
-                              channel="Phone", timing="Now")
+    today = date(2026, 12, 15)
 
-    def evaluate(self, dataset, text):
-        state = extract(self.hits + [dict(dataset=dataset, text=text)])
-        service = self.sale.model_copy(update=dict(type="serve", title="Refund", score=70))
-        return guard(state, [self.sale, service], self.today, {"S1": "tickets"})[0]
+    def evaluate(self, customer="Maya Ortiz", **changes):
+        snippets = []
+        for dataset, path in FILES.items():
+            text = _account_excerpt(dataset, (DATA / path).read_text(), customer)
+            snippets.append(dict(id=dataset, dataset=dataset, text=text))
+        snippets.extend(dict(id=k, dataset=k, text=v) for k, v in changes.items())
+        state = Assessment(answer="", signals=[],
+                           open_issue=False, financial_stress=False,
+                           eligible_titles=[])
+        return guard(state, snippets, list(decisions(snippets)), self.today)[0]
 
-    def test_complaint_overrides_score(self):
-        cards = self.evaluate("tickets", "OPEN | Duplicate charge")
+    def test_service_overrides_stress_and_sales(self):
+        cards = self.evaluate("Daniel Okafor", spending="Stress: overdrafts")
         self.assertEqual([c["type"] for c in cards], ["serve"])
-        self.assertEqual(cards[0]["channel"], "Push")
-        self.assertIn("Today", cards[0]["timing"])
+        self.assertIn("billing", cards[0]["components"])
+        self.assertIn("care", cards[0]["citations"])
 
-    def test_no_unsupported_hardship(self):
-        self.sale = self.sale.model_copy(update=dict(type="retain", title="Hardship assistance"))
-        cards = self.evaluate("tickets", "None")
-        self.assertFalse(any(card["type"] == "retain" for card in cards))
+    def test_independent_service_triggers(self):
+        for key in ("billing", "care"):
+            self.assertEqual(self.evaluate(**{key: "OPEN dispute"})[0]["type"], "serve")
 
     def test_stress(self):
-        self.assertFalse(self.evaluate("transactions", "Missed card payment"))
+        self.assertEqual(self.evaluate("Priya Raman")[0]["type"], "retain")
+
+    def test_consent(self):
+        self.assertEqual(self.evaluate()[0]["channel"], "App push")
+        for directive in ("Consent: None", "Opt-out: App push", "Opt-out: All"):
+            self.assertFalse(self.evaluate(marketing=directive))
+        self.assertTrue(self.evaluate(marketing="Opt-out: Email"))
+
+    def test_owned(self):
+        self.assertEqual(self.evaluate(customers="Owned: High-yield savings")[0]["title"], "Education savings")
 
     def test_rejection_window(self):
         for days in (90, 91):
             when = self.today - timedelta(days=days)
-            cards = self.evaluate("offers", f"{when} rejected Personal loan because of debt.")
-            self.assertEqual(cards[0]["type"] == "sell", days > 90)
+            cards = self.evaluate(marketing=f"{when} rejected High-yield savings because of fees.")
+            self.assertEqual(cards[0]["title"] == "High-yield savings", days > 90)
 
     def test_feedback(self):
-        cards = self.evaluate("feedback", "Account: Test\nOn 2026-12-10, the outcome for sell: "
-                              "Personal loan was rejected because of debt.")
-        self.assertEqual([c["type"] for c in cards], ["serve"])
+        feedback = ("Account: Maya Ortiz\nOn 2026-12-10, the outcome for sell: "
+                    "High-yield savings was rejected because of fees.")
+        self.assertEqual(self.evaluate(feedback=feedback)[0]["title"], "Education savings")
+        self.assertEqual(self.evaluate(feedback=feedback,
+                        marketing="Change: High-yield savings | 2026-12-12 | fees removed")[0]["title"], "High-yield savings")
 
     def test_isolation(self):
-        self.assertNotIn("Bob", _account_excerpt("tickets", "## Ann\nNone\n## Bob\nOPEN", "Ann"))
-        self.assertNotIn("Bob", _account_excerpt("accounts", "Ann,Loan\nBob,Card", "Ann"))
+        for dataset in FILES.keys() - {"playbook"}:
+            self.assertNotIn("Bob", _account_excerpt(dataset, "## Ann\nNone\n## Bob\nOPEN", "Ann"))
 
 
 class LoadTests(TestCase):

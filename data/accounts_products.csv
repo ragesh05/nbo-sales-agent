@@ -1,8 +1,0 @@
-customer,product,type,balance_or_limit,status,opened
-Maya Ortiz,Checking,deposit,48500,active,2018-03-20
-Maya Ortiz,Credit card,card,7500,active,2020-05-02
-Daniel Okafor,Business checking,business,24500,active,2019-04-12
-Daniel Okafor,Business loan,loan,38000,active,2023-01-09
-Priya Raman,Mortgage,mortgage,270000,active,2021-08-11
-Priya Raman,Checking,deposit,84,active,2017-02-13
-Priya Raman,Credit card,card,4000,past due,2022-05-21

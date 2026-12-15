@@ -1,237 +1,126 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Next Best Experience - Banking</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harbor &amp; Pine Bank · Next Best Experience</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;font:14px/1.55 system-ui;color:#18263b;background:#f6f8fb;display:grid;grid-template-columns:260px 1fr min(29vw,390px);height:100dvh}
-aside,section,main{padding:24px;overflow:auto;min-width:0}
-aside{background:#111e32;color:white;color-scheme:dark}
-main{background:white;display:flex;flex-direction:column}
-header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-header{border-bottom:1px solid #e4e9ef;padding-bottom:20px}
-h1,h2{font-size:17px;margin:0}
-small,.muted{color:#63738a;font-weight:400}
-.brand{font-size:19px;font-weight:700;margin-bottom:36px}
-.icon{display:inline-grid;place-items:center;background:#185eda;color:white;border-radius:12px;width:37px;height:37px;margin-right:9px}
-label,.label{display:block;font-size:11px;font-weight:650;letter-spacing:1.4px;text-transform:uppercase;color:#a7b8cf;margin:24px 0 9px}
-input,select,button{font:inherit;color:inherit;border:1px solid #dae1eb;background:white;border-radius:10px;padding:9px 12px;min-width:0}
-input,select{width:100%}
-aside input,aside select{background:#203049;border-color:#354762;margin-bottom:9px}
-button{cursor:pointer;font-size:13px;font-weight:550}
-button:hover{border-color:#4382ed;color:#185eda}
-button:disabled{opacity:.5;cursor:wait}
-.primary,.primary:hover{background:#185eda;color:white;border-color:transparent}
-aside button{width:100%}
-#tasks{color:#c4d1e4;margin:16px 0 25px}
-.task{border-left:2px solid #679fff;padding-left:10px;margin:14px 0}
-.task b{display:block;color:#91bcff;font-size:12px}
-#thread{overflow:auto;flex:1;padding:16px 4px;overflow-wrap:anywhere}
-#intro{text-align:center;margin:clamp(40px,17vh,190px) auto 0}
-#intro .icon{width:56px;height:56px;font-size:28px;background:#ebf2ff;color:#185eda;border-radius:18px}
-#intro h2{font-size:26px;letter-spacing:-.8px;margin-top:16px}
-#chips{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
-#chips button{border-radius:24px;font-size:12px;color:#37537c}
-#composer{padding:8px;border:1px solid #cbd6e5;border-radius:16px;box-shadow:0 5px 18px #2434570c}
-#composer input{border:none}
-#composer button{font-size:19px;padding:6px 14px}
-.me,.answer,.snippet{white-space:pre-wrap}
-.me{margin:16px 0 22px auto;width:fit-content;max-width:85%;padding:11px 16px;background:#eaf2ff;border-radius:16px 16px 3px 16px}
-.learned{background:#fff4cc;color:#573f06;border-left:4px solid #d89c16;padding:12px;margin:10px 0;border-radius:6px}
-.guard{font-size:.85rem;margin:8px 0}
-.guard summary{cursor:pointer}
-.answer{margin:8px 0 16px}
-article{background:white;border:1px solid #dfe6ef;border-radius:14px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
-.badge{display:inline-block;font-size:12px;font-weight:600;background:#e7efff;color:#215cba;padding:3px 8px;border-radius:7px;margin-right:6px}
-.cited{border-color:#639afa;background:#f1f6ff;box-shadow:inset 3px 0 #2872ee}
-.snippet{font-size:13px;color:#485970;max-height:260px;overflow:auto;margin-top:10px}
-.actions{display:flex;gap:8px;margin-top:12px}
-.accept{color:#087655;background:#effbf6}
-.reject{color:#b23645;background:#fff6f6}
-#toast{position:fixed;bottom:94px;left:50%;transform:translateX(-50%);background:#14253f;color:white;padding:12px 20px;border-radius:12px}
-@media(max-width:960px){body{display:block;height:auto}main{height:85dvh}aside,section,main{padding:16px}.brand{margin:0}}
-.badge.sell{background:#dcfce7;color:#166534}.badge.serve{background:#dbeafe;color:#174ba4}.badge.retain{background:#fef3c7;color:#92400e}.badge.educate{background:#f3e8ff;color:#7021a3}article .badge{display:inline-block;margin:3px;white-space:normal}
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#123f39;font:16px/1.55 system-ui}
+header{background:#103e39;color:white;padding:22px 5%;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;font:23px Georgia}
+select,button,input,textarea{font:inherit;color:inherit;border:1px solid #bdd1c9;border-radius:12px;padding:10px 15px;background:white}
+select{color:#123f39;font:16px system-ui}button{cursor:pointer;font-size:14px}button:hover{background:#e1efe6}
+main{max-width:1200px;margin:40px auto;padding:0 4%;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:26px}
+section,details{background:white;border:1px solid #dde5df;border-radius:20px;padding:24px;align-self:start;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600}h1,h2{font:32px Georgia;margin:0 0 14px}h2{font-size:24px;margin-top:12px}
+#thread{max-height:52vh;overflow:auto;padding:4px}
+p{white-space:pre-wrap}.mine{background:#edf2ee;padding:12px 18px;border-radius:18px 18px 2px 18px;margin-left:auto;width:fit-content;max-width:85%}
+article{background:#f1f7ed;border-left:4px solid #428264;border-radius:12px;padding:20px;margin:16px 0}
+small{display:inline-block;background:#deede5;border-radius:6px;padding:3px 8px;margin:3px;font-weight:600}
+form,nav,footer{display:flex;gap:8px;margin-top:14px}nav,footer{flex-wrap:wrap}input{flex:1;min-width:0}
+.primary{background:#10564c;color:white}.primary:hover{background:#226d5e}
+aside{font-size:14px;max-height:72vh;overflow:auto}aside p{border-bottom:1px solid #eee;padding-bottom:14px}
+#status{color:#81532e}button:disabled{opacity:.55;cursor:wait}
+@media(max-width:780px){main{display:block;margin:16px auto}details{margin-top:14px}section{padding:16px}}
 </style>
-<aside>
-<div class="brand"><span class="icon">✦</span>Harbor &amp; Pine Bank</div>
-<label for="account">Customer</label>
-<select id="account"><option value="">Loading…</option></select>
-<div class="label">Follow-ups</div><div id="tasks"></div>
-<form id="log">
-<h2>Log follow-up</h2>
-<input id="task" required placeholder="What needs to happen?" aria-label="Follow-up" style="margin-top:12px">
-<input id="due" required type="date" aria-label="Due date">
-<button class="primary">+ Log follow-up</button>
-</form>
-</aside>
-<main>
-<header><h1>Next Best Experience - Banking</h1><button id="reset">+ New chat</button></header>
+<header>Harbor &amp; Pine Bank · Next Best Experience
+<select id="customer" aria-label="Demo customer"></select></header>
+<main><div><section>
+<h1 id="welcome">Welcome</h1>
 <div id="thread" aria-live="polite"></div>
-<div id="chips"><button>What is the next best experience?</button><button>Prep me for my conversation</button><button>Any complaints or risks?</button><button>How were you built?</button></div>
-<form id="composer" class="row"><input id="message" aria-label="Message" placeholder="Ask about this customer…" required autocomplete="off"><button class="primary" aria-label="Send">↑</button></form>
-</main>
-<section><h2>Memory behind this answer</h2><div id="sources"></div></section>
-<div id="toast" role="status" hidden></div>
+<nav id="chips"></nav>
+<form id="compose"><input id="question" required placeholder="Ask about your account…" aria-label="Message"><button class="primary">Send</button></form>
+<div id="status" role="status"></div>
+</section>
+<footer><button id="callback">Request a call-back</button></footer><div id="tasks"></div>
+</div>
+<details open><summary>Why this? · memory used</summary><aside id="evidence"></aside></details></main>
 <script>
 const $=id=>document.getElementById(id)
-const picker=$('account'), thread=$('thread'), sources=$('sources')
-let messages=[],generation=0,busy=false,timer
-function add(parent,tag,text,cls=''){
-  const el=document.createElement(tag)
-  el.className=cls
-  el.textContent=text
-  parent.append(el)
-  return el
-}
-function toast(text){
-  clearTimeout(timer)
-  $('toast').textContent=text
-  $('toast').hidden=false
-  timer=setTimeout(()=>$('toast').hidden=true,4000)
+const customer=$('customer'), thread=$('thread'), evidence=$('evidence')
+let historyItems=[]
+function add(parent,tag,text='',cls=''){
+  const node=document.createElement(tag)
+  node.textContent=text
+  node.className=cls
+  parent.append(node)
+  return node
 }
 async function api(path,data){
-  const response=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
-  const result=await response.json()
-  if(!response.ok)throw Error(result.detail||'Request failed')
+  const res=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+  const result=await res.json()
+  if(!res.ok)throw Error(result.detail)
   return result
 }
-async function tasks(){
-  const account=picker.value
-  if(!account){$('tasks').textContent='Select a customer to see follow-ups.';return}
-  const list=$('tasks')
-  list.textContent='Loading…'
-  try{
-    const rows=await api('followups?account='+encodeURIComponent(account))
-    if(account!==picker.value)return
-    list.textContent=rows.length?'':'No follow-ups scheduled.'
-    for(const row of rows){
-      const box=add(list,'div','','task')
-      add(box,'b',row.due)
-      add(box,'span',row.text)
-    }
-  }catch(e){if(account===picker.value)list.textContent=e.message}
+async function run(fn){
+  if(customer.disabled)return
+  const controls=document.querySelectorAll('button,select')
+  controls.forEach(el=>el.disabled=true)
+  $('status').textContent='One moment…'
+  try{await fn();$('status').textContent=''}
+  catch(e){$('status').textContent=e.message}
+  finally{controls.forEach(el=>el.disabled=false)}
 }
-$('log').onsubmit=async e=>{
-  e.preventDefault()
-  const account=picker.value,button=e.submitter
-  if(!account)return toast('Select a customer first')
-  button.disabled=true
-  try{
-    await api('followup',{account,text:$('task').value,due:$('due').value})
-    if(account===picker.value){$('log').reset();tasks()}
-    toast('Saved to memory')
-  }catch(e){toast(e.message)}finally{button.disabled=false}
-}
-function reset(){
-  generation++
-  messages=[]
-  pending(false)
-  $('message').value=''
-  thread.innerHTML='<div id="intro"><span class="icon">✦</span><h2>How can I help today?</h2><p class="muted">Review risks, plan support or prepare for a conversation.</p></div>'
-  sources.innerHTML='<p class="muted">Recalled snippets will appear here. Highlighted sources support recommended experiences.</p>'
-}
-function showMemory(result,offer){
-  sources.replaceChildren()
-  const ids=new Set((offer?[offer]:result.experiences).flatMap(o=>o.citations))
-  if(!result.memory.length)add(sources,'p','No memory recalled.')
-  for(const item of result.memory){
-    const box=add(sources,'article','',ids.has(item.id)?'cited':'')
-    add(box,'span',item.dataset,'badge')
-    add(box,'b',item.id)
-    add(box,'div',item.text,'snippet')
-  }
-}
-function card(result,o,account){
-  const box=add(thread,'article','')
-  const title=add(box,'div','','row')
-  add(title,'span',o.type.toUpperCase(),'badge '+o.type)
-  add(title,'h2',o.title)
-  add(title,'span',o.score+'/100','badge')
-  add(box,'p',o.action)
-  add(box,'span',o.channel,'badge')
-  add(box,'span',o.timing,'badge')
-  const list=add(box,'ul','')
-  o.reasons.forEach(reason=>add(list,'li',reason))
-  add(box,'button','Sources · '+o.citations.join(', ')).onclick=()=>showMemory(result,o)
-  const actions=add(box,'div','','actions')
-  for(const outcome of ['accepted','rejected']){
-    const label=outcome==='accepted'?'Accept':'Reject'
-    add(actions,'button',label,label.toLowerCase()).onclick=()=>{
-      box.querySelector('form')?.remove()
-      const form=add(box,'form','','actions')
-      const input=add(form,'input','')
-      input.placeholder=label+' — reason'
-      input.required=true
-      const submit=add(form,'button','Save','primary')
-      input.focus()
-      form.onsubmit=async e=>{
-        e.preventDefault()
-        actions.querySelectorAll('button').forEach(b=>b.disabled=true)
-        submit.disabled=true
-        try{
-          await api('feedback',{account,title:o.title,type:o.type,outcome,reason:input.value})
-          form.remove()
-          actions.textContent=label+'ed'
-          toast('Saved to memory')
-        }catch(e){
-          toast(e.message)
-          box.querySelectorAll('button').forEach(b=>b.disabled=false)
-        }
-      }
+function card(item){
+  const box=add(thread,'article')
+  add(box,'small',item.type.toUpperCase())
+  add(box,'h2',item.title)
+  add(box,'p',item.action)
+  add(box,'strong',item.channel+' · '+item.timing)
+  const buttons=add(box,'footer')
+  for(const [label,outcome] of [['Accept','accepted'],['Not interested','rejected']]){
+    add(buttons,'button',label,outcome==='accepted'?'primary':'').onclick=()=>{
+      const reason=outcome==='accepted'?'I am interested':prompt('What’s your reason? A few words will do.')?.trim()
+      if(!reason)return
+      run(async()=>{
+        await api('feedback',{account:customer.value,title:item.title,type:item.type,outcome,reason})
+        buttons.textContent='Preference saved · '+label
+      })
     }
   }
 }
-function pending(value){
-  busy=value
-  document.querySelectorAll('#chips button,#composer button').forEach(b=>b.disabled=value)
-}
-async function send(message){
-  const account=picker.value,token=generation
-  if(busy||!message.trim())return
-  pending(true)
-  $('intro')?.remove()
-  $('message').value=''
-  add(thread,'div',message,'me')
-  const status=add(thread,'b','Recalling memory…')
-  thread.scrollTop=thread.scrollHeight
-  try{
-    const result=await api('chat',{account,message,history:messages})
-    if(token!==generation)return
-    messages.push({role:'user',content:message},{role:'assistant',content:JSON.stringify({answer:result.answer,experiences:result.experiences})})
-    status.textContent='✦ NBX Banking'
-    const notes=result.memory_notes||[]
-    let answer=result.answer
-    if(notes.length){
-      const banner=add(thread,'div','','learned')
-      add(banner,'strong','Learned from your feedback')
-      notes.forEach(note=>add(banner,'div',note))
-      const prefix=notes.join('\n')
-      if(answer.startsWith(prefix))answer=answer.slice(prefix.length).trimStart()
+function ask(message){
+  if(!message.trim())return
+  run(async()=>{
+    $('question').value=''
+    add(thread,'p',message,'mine')
+    thread.scrollTop=thread.scrollHeight
+    const r=await api('chat',{account:customer.value,message,history:historyItems.slice(-10)})
+    historyItems.push({role:'user',content:message},{role:'assistant',content:r.answer})
+    add(thread,'p',r.answer)
+    if(r.experiences.length)card(r.experiences[0])
+    evidence.replaceChildren()
+    const ids=r.experiences[0]?.citations||[]
+    for(const hit of r.memory){
+      add(evidence,'small',hit.dataset+' · '+hit.id+(ids.includes(hit.id)?' ✓':''))
+      add(evidence,'p',hit.text)
     }
-    if(answer)add(thread,'div',answer,'answer')
-    const log=result.guard_log||[]
-    if(log.length){
-      const details=add(thread,'details','','guard')
-      add(details,'summary','Guard · '+log[0]+(log.length>1?' +'+(log.length-1)+' more':''))
-      log.forEach(entry=>add(details,'div',entry))
-    }
-    add(thread,'button','View memory').onclick=()=>showMemory(result)
-    result.experiences.forEach(o=>card(result,o,account))
-    showMemory(result)
-  }catch(e){status.textContent=e.message}
-  finally{if(token===generation){pending(false);status.scrollIntoView({block:'nearest'})}}
+    if(r.guard_log.length)add(evidence,'h2','Decision log')
+    for(const line of r.guard_log)add(evidence,'p',line)
+    thread.scrollTop=thread.scrollHeight
+  })
 }
-$('composer').onsubmit=e=>{e.preventDefault();send($('message').value)}
-for(const chip of $('chips').children)chip.onclick=()=>send(chip.textContent)
-$('reset').onclick=reset
-picker.onchange=()=>{reset();$('log').reset();tasks()}
-reset()
-api('accounts').then(names=>{
-  picker.replaceChildren(new Option("No customer selected",""))
-  for(const name of names)picker.add(new Option(name,name))
-  if(!names.length)picker.add(new Option('Memory empty — run load',''))
-  tasks()
-}).catch(e=>{picker.options[0].text='Accounts unavailable';toast(e.message)})
+$('compose').onsubmit=e=>{e.preventDefault();ask($('question').value)}
+for(const text of ['Why was I charged a late fee?','Can I afford a holiday?','I want to close my card','Any offers for me?','How were you built?']){
+  add($('chips'),'button',text).onclick=()=>ask(text)
+}
+$('callback').onclick=()=>run(async()=>{
+  const due=new Date().toLocaleDateString('sv-SE')
+  await api('followup',{account:customer.value,text:'Call-back requested',due})
+  add($('tasks'),'p','Call-back requested · '+due)
+})
+async function reset(){
+  historyItems=[]
+  thread.replaceChildren()
+  $('tasks').replaceChildren()
+  evidence.textContent='Your sources and decision log will appear here.'
+  $('welcome').textContent='Hello, '+customer.value.split(' ')[0]
+  add(thread,'p','How can I help you today?')
+  for(const row of await api('followups?account='+encodeURIComponent(customer.value)))
+    add($('tasks'),'p',row.text+' · '+row.due)
+}
+customer.onchange=()=>run(reset)
+run(async()=>{
+  for(const name of await api('accounts'))add(customer,'option',name)
+  await reset()
+})
 </script>
 </html>

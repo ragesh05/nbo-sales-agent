@@ -1,4 +1,3 @@
-import csv
 import logging
 import re
 from datetime import date
@@ -13,11 +12,7 @@ import cognee
 DATA = ROOT / "data"
 FILES = {
     "customers": "customers.md",
-    "accounts": "accounts_products.csv",
-    "transactions": "transactions_life_events.md",
-    "tickets": "service_tickets.md",
-    "channels": "channel_preferences.md",
-    "offers": "offer_history.md",
+    **{name: f"{name}.md" for name in ("billing", "marketing", "cx", "care", "spending")},
     "playbook": "nbx_playbook.md",
 }
 
@@ -35,9 +30,10 @@ async def recall_build(question):
 
 async def load_all():
     existing = {d.name: d.id for d in await cognee.datasets.list_datasets()}
-    if existing.keys() & {"purchases", "interactions", "catalog"}:
-        # Replace the shared profile dataset before retiring legacy markers.
-        for name in ("customers", "purchases", "interactions", "catalog"):
+    retired = ("accounts", "transactions", "tickets", "channels", "offers",
+               "purchases", "interactions", "catalog")
+    if existing.keys() & set(retired):
+        for name in ("customers", "playbook", *retired):
             if name in existing:
                 await cognee.datasets.empty_dataset(existing.pop(name))
     files = [(name, DATA / filename) for name, filename in FILES.items()]
@@ -57,19 +53,14 @@ async def load_all():
 def _account_excerpt(dataset, text, account):
     # Keep source labels and shared headers from multi-account chunks.
     key = account.casefold()
-    if dataset in ("customers", "transactions", "tickets", "channels", "offers"):
+    if dataset in FILES and dataset != "playbook":
         header, *sections = re.split(r"(?m)(?=^## )", text)
         if sections:
             for section in sections:
                 if section.splitlines()[0][3:].strip().casefold() == key:
                     return (header + section).strip()
             return ""
-    if dataset == "accounts":
-        lines = text.splitlines()
-        rows = [line for line in lines if len(row := next(csv.reader([line]))) > 1
-                and row[0].casefold() == key]
-        header = [line for line in lines if line.startswith(("Source:", "customer,product,"))]
-        return "\n".join(header + rows) if rows else ""
+        return ""
     if dataset in ("feedback", "followups"):
         return text if text.split("\n", 1)[0].casefold() == f"account: {key}" else ""
     if dataset != "playbook":
@@ -86,6 +77,7 @@ async def recall_context(account: str, question: str) -> list[dict[str, str]]:
         hits = await cognee.recall(
             f"feedback outcomes for {account}" if dataset == "feedback" else f"{account} {question}".strip(),
             datasets=[dataset],
+            top_k=100 if dataset == "feedback" else 15,
             query_type=cognee.SearchType.CHUNKS,
             auto_route=False,
             scope="graph",
