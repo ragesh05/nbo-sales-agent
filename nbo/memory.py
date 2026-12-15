@@ -19,10 +19,25 @@ FILES = {
 }
 
 
+async def recall_build(question):
+    hits = await cognee.recall(question, datasets=["build_history"],
+                               query_type=cognee.SearchType.CHUNKS,
+                               auto_route=False, scope="graph")
+    return [{"id": f"S{i}", "dataset": "build_history", "text": hit.text.strip()}
+            for i, hit in enumerate(hits, 1)]
+
+
 async def load_all():
+    existing = {d.name: d.id for d in await cognee.datasets.list_datasets()}
     files = [(name, DATA / filename) for name, filename in FILES.items()]
     files.extend(("build_history", p) for p in sorted(DATA.glob("checkpoint_*.md")))
     for dataset, path in files:
+        if dataset in existing:
+            if dataset == "build_history":
+                if any(path.name in hit["text"] for hit in await recall_build(path.name)):
+                    continue
+            elif await cognee.datasets.list_data(existing[dataset]):
+                continue
         text = f"Source: {path.name}\n{path.read_text(encoding='utf-8')}"
         await cognee.remember(text, dataset_name=dataset, self_improvement=False)
         print(f"Loaded {path.name} into {dataset}", flush=True)

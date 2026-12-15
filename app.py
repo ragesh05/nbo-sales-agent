@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict
 
 from nbo import agent, memory
 
@@ -84,6 +84,7 @@ class Record(BaseModel):
 
 
 class Chat(Record):
+    account: str = Field(min_length=0)
     message: str
     history: list[dict[str, str]] = []
 

@@ -67,7 +67,7 @@ article{background:white;border:1px solid #dfe6ef;border-radius:14px;padding:16p
 <main>
 <header><h1>NBO Sales Agent <small>- memory by Cognee</small></h1><button id="reset">+ New chat</button></header>
 <div id="thread" aria-live="polite"></div>
-<div id="chips"><button>What should I offer next?</button><button>Prep me for my call</button><button>What objections did they raise?</button></div>
+<div id="chips"><button>What should I offer next?</button><button>Prep me for my call</button><button>What objections did they raise?</button><button>How were you built?</button></div>
 <form id="composer" class="row"><input id="message" aria-label="Message" placeholder="Ask about this customer…" required autocomplete="off"><button class="primary" aria-label="Send">↑</button></form>
 </main>
 <section><h2>Memory behind this answer</h2><div id="sources"></div></section>
@@ -97,7 +97,7 @@ async function api(path,data){
 }
 async function tasks(){
   const account=picker.value
-  if(!account)return
+  if(!account){$('tasks').textContent='Select a customer to see follow-ups.';return}
   const list=$('tasks')
   list.textContent='Loading…'
   try{
@@ -184,7 +184,6 @@ function pending(value){
 }
 async function send(message){
   const account=picker.value,token=generation
-  if(!account)return toast('Select a customer first')
   if(busy||!message.trim())return
   pending(true)
   $('intro')?.remove()
@@ -225,7 +224,7 @@ $('reset').onclick=reset
 picker.onchange=()=>{reset();$('log').reset();tasks()}
 reset()
 api('accounts').then(names=>{
-  picker.replaceChildren()
+  picker.replaceChildren(new Option("No customer selected",""))
   for(const name of names)picker.add(new Option(name,name))
   if(!names.length)picker.add(new Option('Memory empty — run load',''))
   tasks()

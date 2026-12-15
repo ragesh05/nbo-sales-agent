@@ -183,7 +183,28 @@ def guard(state, candidates, today, sources):
     return offers[:3], log
 
 
+BUILD_QUESTION = re.compile(
+    r"\b(why did you choose|memory[- ]guard|build history|checkpoint|"
+    r"(?:your|app|agent|system|application)\b.*\b(?:design\w*|architecture|development|built|created|implemented)|"
+    r"(?:build|built|develop\w*|design\w*|implement\w*|create\w*|architecture)\b.*\b(?:you|app|agent|system|application)|"
+    r"how (?:were|are) you (?:built|made|designed|developed|implemented|created))\b", re.I
+)
+
+
 async def recommend(account, message, chat_history):
+    if BUILD_QUESTION.search(message) or not account.strip():
+        snippets = []
+        answer = "Select a customer first for sales questions."
+        if BUILD_QUESTION.search(message):
+            snippets = await memory.recall_build(message)
+            answer = "I couldn't find a development checkpoint in memory."
+            for hit in snippets:
+                excerpt = hit["text"].partition("Checkpoint ")[2]
+                if excerpt:
+                    answer = "Checkpoint " + excerpt
+                    break
+        return dict(answer=answer, offers=[], memory=snippets, memory_notes=[], guard_log=[])
+
     hits = await memory.recall_context(
         account, message + " Customer profile, purchases, objections, preferences, "
         "matching catalog offer rules, accepted and rejected feedback and follow-ups."
