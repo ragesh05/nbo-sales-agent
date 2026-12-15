@@ -50,6 +50,12 @@ class RoundTwo(IsolatedAsyncioTestCase):
         self.assertNotIn("Payday alignment", after["answer"])
         self.assertFalse((await agent.recommend("Mike Johnson", "asdf qwe", []))["guard_log"])
 
+    async def test_fee_question_after_greeting(self):
+        reply = await agent.recommend("Jessica Miller", "Why was I charged a late fee?",
+                                      [{"role": "assistant", "card": "Payday alignment"}])
+        self.assertEqual(reply["experiences"][0]["title"], "Payday alignment")
+        self.assertIn("25th", reply["answer"])
+
     async def test_rejection_then_fee_and_raise(self):
         name = "Jessica Miller"
         card = (await agent.greeting(name))["experiences"][0]
@@ -85,12 +91,21 @@ class RoundTwo(IsolatedAsyncioTestCase):
                 self.assertIn(term, d["experiences"][0]["action"])
                 self.assertIn(term, d["experiences"][0]["customer_message"])
 
+        saved = await self.decide("Mike Johnson", d["experiences"][0])
+        self.assertIn("will contact you", saved["message"])
+
     async def test_campaign(self):
         with patch.object(memory, "CLOCK", memory.OUTBOX / "clock.json"):
-            campaign = (await app.launch())["campaigns"][0]
-            self.assertEqual(set(campaign), {"title", "summary", "eligibility"})
+            campaign = memory.voyager_campaign(memory.today())
+            memory._snapshot["campaigns"].append(campaign)
             name = "Emily Carter"
-            await self.decide(name, dict(type="serve", title=campaign["title"]))
+            card, = (await agent.greeting(name))["experiences"]
+            self.assertIn("Annual fee waiver", card["title"])
+            self.assertIn("$95", card["action"])
+            self.assertEqual((await agent.recommend(name, "Any offers?", []))["experiences"][0]["title"], card["title"])
+            await self.decide(name, card)
+            pending = await agent.recommend(name, "Any offers?", [])
+            self.assertEqual(pending["experiences"][0]["title"], "No-FX-fee travel card")
             d = await agent.recommend(name, "annual fee?", [])
             self.assertIn("next statement", d["answer"])
             self.assertIn("approved - applies on next statement", str(d["memory"]))
@@ -129,3 +144,47 @@ class RoundTwo(IsolatedAsyncioTestCase):
         self.assertIn("requires a banker review", d["answer"])
         self.assertIn("late fee", d["answer"])
         self.assertFalse(d["experiences"])
+
+    async def test_personalized_offers(self):
+        for name, title, evidence in [
+            ("Emily Carter", "No-FX-fee travel card", "Travel spend rising"),
+            ("Mike Johnson", "Settlement support", "terminal volume down"),
+            ("Robert Thompson", "Deposit renewal", "Prefers phone and low risk"),
+            ("Jessica Miller", "Payday alignment", "Salary moved"),
+        ]:
+            greeting = await agent.greeting(name)
+            history = [dict(role="assistant", card=title)]
+            for reply in [greeting, await agent.recommend(name, "Any offers?", history),
+                          await agent.recommend(name, "Any deals for me?", history)]:
+                card, = reply["experiences"]
+                self.assertEqual(card["title"], title)
+                self.assertTrue(any(evidence in h["text"] and h["id"] in card["citations"]
+                                    for h in reply["memory"]))
+            if name == "Emily Carter":
+                self.assertTrue(greeting["answer"].startswith("Sorry about that"))
+                self.assertNotIn("unblocked", reply["answer"])
+            if name == "Jessica Miller":
+                await self.decide(name, card)
+                savings, = (await agent.greeting(name))["experiences"]
+                self.assertEqual(savings["title"], "Savings plan")
+                self.assertNotIn("pay rise", savings["action"])
+
+    async def test_remembered_waiver(self):
+        name = "Emily Carter"
+        await agent.recommend(name, "Can you waive the annual fee on my travel card?", [])
+        memory._snapshot["campaigns"].append(memory.voyager_campaign(memory.today()))
+        reply = await agent.greeting(name)
+        self.assertIn("refunded. Good news!", reply["answer"])
+        self.assertIn("You asked", reply["answer"])
+        card, = reply["experiences"]
+        cited = {h["dataset"] for h in reply["memory"] if h["id"] in card["citations"]}
+        self.assertTrue({"campaigns", "customer_requests", "customers"} <= cited)
+
+    async def test_separate_dispute_blocks_inline_resolution_and_offer(self):
+        memory._snapshot["billing"][0] = memory._snapshot["billing"][0].replace(
+            "## Emily Carter", "## Emily Carter\nOPEN dispute")
+        memory._snapshot["campaigns"].append(memory.voyager_campaign(memory.today()))
+        reply = await agent.recommend("Emily Carter", "Any offers?", [])
+        self.assertFalse(reply["experiences"])
+        self.assertFalse(memory._snapshot["feedback"])
+        self.assertNotIn("refunded", reply["answer"])

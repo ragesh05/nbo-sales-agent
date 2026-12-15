@@ -104,6 +104,9 @@ async def chat(body: Chat):
     if body.account and body.account not in await accounts():
         raise HTTPException(404, "I couldn’t find that customer. Please select one from the list.")
     result = await agent.recommend(body.account, body.message, body.history, body.banker)
+    if not body.banker and result["experiences"] and result["experiences"][0]["title"] == "Overseas decline":
+        result["answer"] += (" I’m sorry you had to call three times about a payment abroad. "
+                             "You can try your card again now.")
     return graph.record(result, body.account, "banker" if body.banker else "customer", body.message)
 
 
@@ -125,7 +128,7 @@ async def response_graph(request_id: str):
 async def feedback(body: Feedback):
     if body.account not in await accounts():
         raise HTTPException(404, "Please select a customer from the list.")
-    message = agent.ACKNOWLEDGEMENT if body.outcome == "rejected" else "Thanks, I’ve saved your preference."
+    message = agent.ACKNOWLEDGEMENT if body.outcome == "rejected" else "Thanks, I’ve recorded your interest. Ask me here for help with the next steps."
     if body.outcome == "accepted" and body.title == "Deposit renewal":
         records = await memory.recall_context(body.account, "Deposit maturity", datasets=["billing"])
         maturity = next((re.search(r"deposit matures in (\d+) days", h["text"]) for h in records), None)
@@ -146,8 +149,8 @@ async def feedback(body: Feedback):
             if (required and required not in owned) or not agent.campaign_allowed(
                     hits, agent.decisions(hits), body.title, service):
                 raise HTTPException(409, "I couldn’t verify this offer. Please check the offer details.")
-            message = agent.approval(hits)
-            body.reason = "resolved · approved - applies on next statement"
+            message = agent.field(campaign, "Approval") or agent.field(campaign, "After acceptance") or message
+            body.reason = "approved - applies on next statement"
         elif body.title == agent.care_field(hits, "Need") and body.type == "serve" and any(
                 h["dataset"] == "playbook" and f"serve | {body.title} |" in h["text"] for h in hits):
             body.reason = "resolved"
@@ -156,6 +159,8 @@ async def feedback(body: Feedback):
                 message = "Thanks, your issue has been resolved."
         elif body.type == "serve":
             raise HTTPException(409, "I couldn’t verify this service request.")
+        elif body.title == agent.care_field(hits, "Need"):
+            message = agent.care_field(hits, "After acceptance", agent.care_field(hits, "Resolution", message))
     await memory.remember_feedback(**body.model_dump())
     graph.feedback(body)
     return {"saved": True, "message": message}

@@ -12,6 +12,10 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 import cognee
+
+# keep Cognee storage inside this folder wherever it is installed
+cognee.config.system_root_directory(str(ROOT / ".cognee_system"))
+cognee.config.data_root_directory(str(ROOT / ".data_storage"))
 from cognee.modules.retrieval.exceptions.exceptions import NoDataError
 
 DATA = ROOT / "data"
@@ -255,15 +259,19 @@ def today():
     return date.fromisoformat(json.loads(CLOCK.read_text())["today"]) if CLOCK.exists() else date.today()
 
 
-async def launch():
-    day = today() + timedelta(days=30)
-    CLOCK.parent.mkdir(exist_ok=True)
-    enqueue("campaigns", f"Campaign TRAVEL-FEE-WAIVE launched {day}: Voyager Travel Card annual fee "
+def voyager_campaign(day):
+    return (f"Campaign TRAVEL-FEE-WAIVE launched {day}: Voyager Travel Card annual fee "
                "($95) waived for one year for existing cardholders with marketing consent; apply on request.\n"
                "Customer name: Annual fee waiver on your Voyager Travel Card\n"
                "Customer offer: Would you like us to waive your $95 annual fee for one year?\n"
                "Approval: Your annual fee waiver is approved and will show on your next statement.\n"
                "Eligibility: Existing Voyager Travel Card holders with marketing consent.\nType: serve\nRequires ownership: Voyager Travel Card")
+
+
+async def launch():
+    day = today() + timedelta(days=30)
+    CLOCK.parent.mkdir(exist_ok=True)
+    enqueue("campaigns", voyager_campaign(day))
     tmp = CLOCK.with_suffix(".tmp")
     tmp.write_text(json.dumps({"today": str(day)}))
     tmp.replace(CLOCK)

@@ -107,6 +107,7 @@ class SalesGuardTests(TestCase):
 class GreetingTests(IsolatedAsyncioTestCase):
     async def test_request_is_the_search_query_and_feedback_suppresses_campaign(self):
         from nbo import agent
+        self.enterContext(patch.object(agent.memory, "remember_feedback", AsyncMock()))
         account = "Emily Carter"
         question = "Can you waive my Voyager annual fee?"
         request = dict(dataset="customer_requests",
@@ -128,4 +129,4 @@ class GreetingTests(IsolatedAsyncioTestCase):
             self.assertEqual(result["experiences"][0]["citations"], ["S1", "S2"])
             self.assertEqual([h["dataset"] for h in result["memory"][:2]], ["customer_requests", "campaigns"])
             hits.append(dict(dataset="feedback", text=f"Account: {account}\nOn 2027-01-14, the outcome for serve: Campaign TEST was accepted because yes."))
-            self.assertFalse((await agent.greeting(account))["experiences"])
+            self.assertEqual((await agent.greeting(account))["experiences"][0]["title"], "No-FX-fee travel card")

@@ -8,6 +8,7 @@ Draft: SMS · Emily, we’re sorry your card was declined abroad. Your card is u
 ## Mike Johnson
 Two settlement complaints. Retention support via relationship manager.
 Need: Settlement support
+After acceptance: Your relationship manager will contact you about a small working-capital loan and faster next-day settlement.
 Greeting: I see you’ve reported settlement delays twice.
 Customer offer: Would you like your relationship manager to investigate and discuss faster next-day settlement and a small working-capital loan?
 Draft: Email · Mike, I’m sorry about the settlement delays. Could we discuss next-day settlement and whether a small working-capital loan would help with cash flow? Your relationship manager

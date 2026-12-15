@@ -31,15 +31,14 @@ Repo: https://entire.com/et/nbo-agent/nbo-sales-agent
 
 ## Three-minute customer demo
 
-Start with a reset in **Bank console**. The profile selector simulates login.
+Use the profile selector to switch customers. Each greeting shows an offer. Ask “Any offers?” to see it again, then open **Why this?** to inspect the Cognee records behind it.
 
-Emily Carter is a salaried Voyager Travel Card holder. Jessica Miller is a young professional. Mike Johnson runs Johnson's Coffee Roasters, an SME merchant. Robert Thompson is retired.
+1. **Emily Carter · 0:00–1:15** — Before launch, ask “Can you waive the annual fee on my travel card?” The bank remembers the request. In **Bank console**, choose **Simulate +1 month & launch campaign**. Click **New chat** as Emily. Before you type, the bank offers to waive her $95 Voyager annual fee for one year. Open **Why this?** to see last month’s request and the live campaign. Accept, then ask “Any offers?” to see the no-FX-fee card tied to rising travel spending.
+2. **Jessica Miller · 1:15–1:50** — Ask “Why was I charged a late fee?” Her salary moved from the 1st to the 25th. **Payday alignment** moves the due date to the 25th and waives the late fee. Accept and ask “Any offers?” for a savings plan.
+3. **Mike Johnson · 1:50–2:25** — Johnson’s Coffee Roasters has reported two settlement delays. Mike’s relationship manager can discuss next-day settlement and a small working-capital loan. Check the cash-flow evidence in **Why this?**
+4. **Robert Thompson · 2:25–3:00** — Robert prefers low risk and a single phone call. Accept **Deposit renewal** to schedule one banker call a week before maturity to review the renewal rate for a fixed deposit ladder.
 
-1. **0:00–1:10 · Emily Carter** — “Can you waive the annual fee on my travel card?” No annual waiver is available yet. Open **Why this?** to see the remembered request. The overseas decline needs attention first and its fee is separate. In **Bank console**, choose **Simulate +1 month & launch campaign**. Restart the server or simply click **New chat** as Emily. Before typing, look for good news about the annual waiver alongside decline support. Inspect the request and campaign evidence, then click **Accept**.
-2. **1:10–1:35 · Jessica Miller** — “My salary arrives after my bill is due. Can you help with the late fee?” Look for a waiver and a move to the 25th. Check why car-loan promotions are blocked.
-3. **1:35–2:00 · Mike Johnson** — “My shop’s settlements keep arriving late. What can you do?” Look for next-day settlement through the relationship manager.
-4. **2:00–2:20 · Robert Thompson** — “My deposit matures soon. Can someone call me about a low-risk option?” Look for one banker call and a deposit renewal ladder.
-5. **2:20–3:00 · Behind the scenes** — Ask “How were you built?” and find the banking checkpoint above. Switch to **Banker view** and ask about the deposit again. Compare the draft phone script with the customer advice and inspect the shared evidence.
+The service-first guard resolves Emily’s overseas decline and refunds its separate fee in one line before showing an offer.
 
 ## Run locally
 
