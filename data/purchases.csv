@@ -1,0 +1,13 @@
+date,account,product,plan,seats,amount_usd,status
+2025-01-01,Brightline Logistics,CRM,Starter,60,14400,paid
+2025-01-01,Brightline Logistics,Support Desk,Standard,15,2700,paid
+2025-01-01,Verdant Health Clinics,CRM,Business,60,28800,paid
+2025-01-01,Verdant Health Clinics,Support Desk,Standard,20,3600,paid
+2025-01-01,Orbital Fintech,CRM,Starter,40,9600,paid
+2025-01-01,Orbital Fintech,Security Shield,Standard,40,4800,paid
+2026-01-01,Brightline Logistics,CRM,Business,80,38400,paid
+2026-01-01,Brightline Logistics,Support Desk,Standard,20,3600,paid
+2026-01-01,Verdant Health Clinics,CRM,Business,70,33600,paid
+2026-01-01,Verdant Health Clinics,Support Desk,Standard,30,5400,paid
+2026-01-01,Orbital Fintech,CRM,Starter,50,12000,paid
+2026-01-01,Orbital Fintech,Security Shield,Standard,50,6000,paid
