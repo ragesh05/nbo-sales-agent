@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NBO Sales Agent - memory by Cognee</title>
+<title>Next Best Experience - Banking</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.55 system-ui;color:#18263b;background:#f6f8fb;display:grid;grid-template-columns:260px 1fr min(29vw,390px);height:100dvh}
@@ -51,9 +51,10 @@ article{background:white;border:1px solid #dfe6ef;border-radius:14px;padding:16p
 .reject{color:#b23645;background:#fff6f6}
 #toast{position:fixed;bottom:94px;left:50%;transform:translateX(-50%);background:#14253f;color:white;padding:12px 20px;border-radius:12px}
 @media(max-width:960px){body{display:block;height:auto}main{height:85dvh}aside,section,main{padding:16px}.brand{margin:0}}
+.badge.sell{background:#dcfce7;color:#166534}.badge.serve{background:#dbeafe;color:#174ba4}.badge.retain{background:#fef3c7;color:#92400e}.badge.educate{background:#f3e8ff;color:#7021a3}article .badge{display:inline-block;margin:3px;white-space:normal}
 </style>
 <aside>
-<div class="brand"><span class="icon">✦</span>NBO Sales</div>
+<div class="brand"><span class="icon">✦</span>Harbor &amp; Pine Bank</div>
 <label for="account">Customer</label>
 <select id="account"><option value="">Loading…</option></select>
 <div class="label">Follow-ups</div><div id="tasks"></div>
@@ -65,9 +66,9 @@ article{background:white;border:1px solid #dfe6ef;border-radius:14px;padding:16p
 </form>
 </aside>
 <main>
-<header><h1>NBO Sales Agent <small>- memory by Cognee</small></h1><button id="reset">+ New chat</button></header>
+<header><h1>Next Best Experience - Banking</h1><button id="reset">+ New chat</button></header>
 <div id="thread" aria-live="polite"></div>
-<div id="chips"><button>What should I offer next?</button><button>Prep me for my call</button><button>What objections did they raise?</button><button>How were you built?</button></div>
+<div id="chips"><button>What is the next best experience?</button><button>Prep me for my conversation</button><button>Any complaints or risks?</button><button>How were you built?</button></div>
 <form id="composer" class="row"><input id="message" aria-label="Message" placeholder="Ask about this customer…" required autocomplete="off"><button class="primary" aria-label="Send">↑</button></form>
 </main>
 <section><h2>Memory behind this answer</h2><div id="sources"></div></section>
@@ -127,12 +128,12 @@ function reset(){
   messages=[]
   pending(false)
   $('message').value=''
-  thread.innerHTML='<div id="intro"><span class="icon">✦</span><h2>How can I help today?</h2><p class="muted">Explore opportunities, review objections or prepare for a call.</p></div>'
-  sources.innerHTML='<p class="muted">Recalled snippets will appear here. Highlighted sources support recommended offers.</p>'
+  thread.innerHTML='<div id="intro"><span class="icon">✦</span><h2>How can I help today?</h2><p class="muted">Review risks, plan support or prepare for a conversation.</p></div>'
+  sources.innerHTML='<p class="muted">Recalled snippets will appear here. Highlighted sources support recommended experiences.</p>'
 }
 function showMemory(result,offer){
   sources.replaceChildren()
-  const ids=new Set((offer?[offer]:result.offers).flatMap(o=>o.citations))
+  const ids=new Set((offer?[offer]:result.experiences).flatMap(o=>o.citations))
   if(!result.memory.length)add(sources,'p','No memory recalled.')
   for(const item of result.memory){
     const box=add(sources,'article','',ids.has(item.id)?'cited':'')
@@ -144,9 +145,12 @@ function showMemory(result,offer){
 function card(result,o,account){
   const box=add(thread,'article','')
   const title=add(box,'div','','row')
-  add(title,'h2',o.product)
+  add(title,'span',o.type.toUpperCase(),'badge '+o.type)
+  add(title,'h2',o.title)
   add(title,'span',o.score+'/100','badge')
-  add(box,'p',o.offer)
+  add(box,'p',o.action)
+  add(box,'span',o.channel,'badge')
+  add(box,'span',o.timing,'badge')
   const list=add(box,'ul','')
   o.reasons.forEach(reason=>add(list,'li',reason))
   add(box,'button','Sources · '+o.citations.join(', ')).onclick=()=>showMemory(result,o)
@@ -166,7 +170,7 @@ function card(result,o,account){
         actions.querySelectorAll('button').forEach(b=>b.disabled=true)
         submit.disabled=true
         try{
-          await api('feedback',{account,offer:o.product+' — '+o.offer,outcome,reason:input.value})
+          await api('feedback',{account,title:o.title,type:o.type,outcome,reason:input.value})
           form.remove()
           actions.textContent=label+'ed'
           toast('Saved to memory')
@@ -194,8 +198,8 @@ async function send(message){
   try{
     const result=await api('chat',{account,message,history:messages})
     if(token!==generation)return
-    messages.push({role:'user',content:message},{role:'assistant',content:JSON.stringify({answer:result.answer,offers:result.offers})})
-    status.textContent='✦ NBO Sales Agent'
+    messages.push({role:'user',content:message},{role:'assistant',content:JSON.stringify({answer:result.answer,experiences:result.experiences})})
+    status.textContent='✦ NBX Banking'
     const notes=result.memory_notes||[]
     let answer=result.answer
     if(notes.length){
@@ -209,11 +213,11 @@ async function send(message){
     const log=result.guard_log||[]
     if(log.length){
       const details=add(thread,'details','','guard')
-      add(details,'summary','Guard: '+log[0]+(log.length>1?' +'+(log.length-1)+' more':''))
+      add(details,'summary','Guard · '+log[0]+(log.length>1?' +'+(log.length-1)+' more':''))
       log.forEach(entry=>add(details,'div',entry))
     }
     add(thread,'button','View memory').onclick=()=>showMemory(result)
-    result.offers.forEach(o=>card(result,o,account))
+    result.experiences.forEach(o=>card(result,o,account))
     showMemory(result)
   }catch(e){status.textContent=e.message}
   finally{if(token===generation){pending(false);status.scrollIntoView({block:'nearest'})}}

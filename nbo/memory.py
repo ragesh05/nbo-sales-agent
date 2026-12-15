@@ -13,10 +13,16 @@ import cognee
 DATA = ROOT / "data"
 FILES = {
     "customers": "customers.md",
-    "purchases": "purchases.csv",
-    "interactions": "call_notes.md",
-    "catalog": "catalog_offer_rules.md",
+    "accounts": "accounts_products.csv",
+    "transactions": "transactions_life_events.md",
+    "tickets": "service_tickets.md",
+    "channels": "channel_preferences.md",
+    "offers": "offer_history.md",
+    "playbook": "nbx_playbook.md",
 }
+
+
+DATASETS = {**FILES, "feedback": None, "followups": None, "build_history": "checkpoint_*.md"}
 
 
 async def recall_build(question):
@@ -29,8 +35,13 @@ async def recall_build(question):
 
 async def load_all():
     existing = {d.name: d.id for d in await cognee.datasets.list_datasets()}
+    if existing.keys() & {"purchases", "interactions", "catalog"}:
+        # Replace the shared profile dataset before retiring legacy markers.
+        for name in ("customers", "purchases", "interactions", "catalog"):
+            if name in existing:
+                await cognee.datasets.empty_dataset(existing.pop(name))
     files = [(name, DATA / filename) for name, filename in FILES.items()]
-    files.extend(("build_history", p) for p in sorted(DATA.glob("checkpoint_*.md")))
+    files.extend(("build_history", p) for p in sorted(DATA.glob(DATASETS["build_history"])))
     for dataset, path in files:
         if dataset in existing:
             if dataset == "build_history":
@@ -46,29 +57,31 @@ async def load_all():
 def _account_excerpt(dataset, text, account):
     # Keep source labels and shared headers from multi-account chunks.
     key = account.casefold()
-    if dataset in ("customers", "interactions"):
+    if dataset in ("customers", "transactions", "tickets", "channels", "offers"):
         header, *sections = re.split(r"(?m)(?=^## )", text)
         if sections:
             for section in sections:
                 if section.splitlines()[0][3:].strip().casefold() == key:
                     return (header + section).strip()
             return ""
-    if dataset == "purchases":
+    if dataset == "accounts":
         lines = text.splitlines()
         rows = [line for line in lines if len(row := next(csv.reader([line]))) > 1
-                and row[1].casefold() == key]
-        header = [line for line in lines if line.startswith(("Source:", "date,account,"))]
+                and row[0].casefold() == key]
+        header = [line for line in lines if line.startswith(("Source:", "customer,product,"))]
         return "\n".join(header + rows) if rows else ""
     if dataset in ("feedback", "followups"):
         return text if text.split("\n", 1)[0].casefold() == f"account: {key}" else ""
+    if dataset != "playbook":
+        return ""
     return text
 
 
 async def recall_context(account: str, question: str) -> list[dict[str, str]]:
     available = {d.name for d in await cognee.datasets.list_datasets()}
     snippets = []
-    for dataset in (*FILES, "feedback", "followups"):
-        if dataset not in available:
+    for dataset in DATASETS:
+        if dataset == "build_history" or dataset not in available:
             continue
         hits = await cognee.recall(
             f"feedback outcomes for {account}" if dataset == "feedback" else f"{account} {question}".strip(),
@@ -102,8 +115,8 @@ async def _record(dataset, account, message):
         )
 
 
-async def remember_feedback(account, offer, outcome, reason):
-    await _record("feedback", account, f"the outcome for {offer} was {outcome} because {reason}.")
+async def remember_feedback(account, title, type, outcome, reason):
+    await _record("feedback", account, f"the outcome for {type}: {title} was {outcome} because {reason}.")
 
 
 async def remember_followup(account, text, due):

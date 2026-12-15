@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -14,7 +13,6 @@ from pydantic import BaseModel, Field, ConfigDict
 from nbo import agent, memory
 
 log = logging.getLogger("uvicorn.error")
-cache = memory.ROOT / "data_runtime/followups.jsonl"
 
 
 async def recall(dataset, query):
@@ -90,7 +88,8 @@ class Chat(Record):
 
 
 class Feedback(Record):
-    offer: str
+    title: str
+    type: Literal["sell", "serve", "retain", "educate"]
     outcome: Literal["accepted", "rejected"]
     reason: str
 
@@ -114,26 +113,12 @@ async def feedback(body: Feedback):
 @app.post("/api/followup")
 async def followup(body: Followup):
     await memory.remember_followup(**body.model_dump(mode="json"))
-    try:
-        cache.parent.mkdir(exist_ok=True)
-        with cache.open("a", encoding="utf8") as stream:
-            stream.write(body.model_dump_json() + "\n")
-    except OSError:
-        log.warning("Could not update follow-up display cache")
     return {"saved": True}
 
 
 @app.get("/api/followups")
 async def followups(account: str):
     rows = {}
-    if cache.exists():
-        for line in cache.read_text(encoding="utf8").splitlines():
-            try:
-                item = Followup.model_validate_json(line)
-            except ValueError:
-                continue
-            if item.account == account:
-                rows[item.due.isoformat(), item.text] = None
     for hit in await recall("followups", account + " scheduled follow-ups"):
         name, _, body = hit.text.strip().partition("\n")
         if name.casefold() == f"account: {account}".casefold():
