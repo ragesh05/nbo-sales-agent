@@ -1,6 +1,6 @@
 # Next Best Experience - Banking (Harbor & Pine Bank)
 
-Live demo: <TBD>
+Live demo: https://nstzr-2a09-bac5-80cb-1678--23d-bb.free.pinggy.net (temporary free tunnel to the presenter's machine; it may rotate, so for a stable demo run it locally with the steps below)
 
 Repo: https://entire.com/et/nbo-agent/nbo-sales-agent
 
