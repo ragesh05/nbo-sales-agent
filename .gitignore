@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.cognee_system/
+.data_storage/
+.cognee/
+*.db
+*.lbdb
+node_modules/
+.DS_Store
