@@ -4,45 +4,163 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Harbor &amp; Pine Bank · Next Best Experience</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#123f39;font:16px/1.55 system-ui}
-header{background:#103e39;color:white;padding:22px 5%;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;font:23px Georgia}
-select,button,input,textarea{font:inherit;color:inherit;border:1px solid #bdd1c9;border-radius:12px;padding:10px 15px;background:white}
-select{color:#123f39;font:16px system-ui}button{cursor:pointer;font-size:14px}button:hover{background:#e1efe6}
-main{max-width:1200px;margin:40px auto;padding:0 4%;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:26px}
-section,details{background:white;border:1px solid #dde5df;border-radius:20px;padding:24px;align-self:start;overflow-wrap:anywhere}
-summary{cursor:pointer;font-weight:600}h1,h2{font:32px Georgia;margin:0 0 14px}h2{font-size:24px;margin-top:12px}
-#thread{max-height:52vh;overflow:auto;padding:4px}
-p{white-space:pre-wrap}.mine{background:#edf2ee;padding:12px 18px;border-radius:18px 18px 2px 18px;margin-left:auto;width:fit-content;max-width:85%}
-article{background:#f1f7ed;border-left:4px solid #428264;border-radius:12px;padding:20px;margin:16px 0}
-small{display:inline-block;background:#deede5;border-radius:6px;padding:3px 8px;margin:3px;font-weight:600}
-form,nav,footer{display:flex;gap:8px;margin-top:14px}nav,footer{flex-wrap:wrap}input{flex:1;min-width:0}
-.primary{background:#10564c;color:white}.primary:hover{background:#226d5e}
-aside{font-size:14px;max-height:72vh;overflow:auto}aside p{border-bottom:1px solid #eee;padding-bottom:14px}
-#status{color:#81532e}button:disabled{opacity:.55;cursor:wait}
-@media(max-width:780px){main{display:block;margin:16px auto}details{margin-top:14px}section{padding:16px}}
-header button,dialog{color:#123f39}
-dialog{margin:0 0 0 auto;height:100%;max-height:100%;width:min(420px,100%);border:none;padding:30px}
-dialog::backdrop{background:#092a2666}dialog button{margin:8px 0}
+*{box-sizing:border-box}
+html{overflow:hidden}
+body{margin:0;background:#080808;color:#f5f5f5;font:16px/1.55 system-ui,sans-serif;color-scheme:dark;display:flex;height:100dvh;overflow:clip;overflow-wrap:anywhere;scrollbar-color:#353535 transparent}
+button,input,select{font:inherit;color:inherit;background:transparent;border:1px solid #333;border-radius:30px;padding:9px 15px;min-width:0}
+button,select{cursor:pointer;font-size:14px;transition:background .18s,border-color .18s}
+button:hover,select:hover{background:#222;border-color:#494949}
+button:disabled,select:disabled{opacity:.55;cursor:wait}
+.primary{background:#fafafa;color:#111;font-weight:550;border-color:transparent}
+.primary:hover{background:#ddd}
+svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+header,footer,nav,form,.row{display:flex;align-items:center;gap:9px}
+header,.row{justify-content:space-between}
+header{padding:14px 20px}
+.icon,header button,.link{border-color:transparent;color:#ccc}
+.icon{width:40px;height:40px;padding:0;flex:none}
+.link{text-align:left;border-radius:12px}
+.link svg,header span{margin-right:9px}
+.panel{background:#101010;flex:none;width:274px;transition:margin .25s,visibility .25s;border-right:1px solid #202020;padding:20px 16px;overflow:auto;font-size:14px}
+#sidebar{display:flex;flex-direction:column;gap:12px}
+.brand{font-size:17px;font-weight:600;letter-spacing:-.4px}
+.brand span{display:block;color:#aaa;font-size:13px;font-weight:400;letter-spacing:0}
+select,#fresh{border-radius:12px;background:#191919}
+select{margin-top:17px}
+#fresh{text-align:left}
+#fresh svg{margin-right:10px}
+.switch{gap:2px;background:#080808;padding:4px;border-radius:30px}
+.switch button{flex:auto;padding:8px 4px;font-size:13px;border:0}
+#tasks{color:#bbb;padding:0 12px}
+#tasks:not(:empty):before{content:"FOLLOW-UPS";font-size:11px;letter-spacing:1px}
+#bank{margin-top:auto}
+#sources{width:min(350px,88vw);border-left:1px solid #222;display:flex;flex-direction:column}
+#evidence{overflow:auto;color:#ccc;padding-right:8px;margin-top:20px}
+#evidence p{border-bottom:1px solid #282828;padding-bottom:16px}
+.panel[aria-hidden=true]{visibility:hidden}
+#sidebar[aria-hidden=true]{margin-left:-274px}
+#sources[aria-hidden=true]{margin-right:max(-350px,-88vw)}
+main,section{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}
+section{width:min(800px,100%);margin:auto;padding:0 20px 26px;justify-content:center;text-align:center}
+h1{font-size:clamp(26px,3vw,40px);font-weight:520;letter-spacing:-.045em;margin:0}
+h2{font-size:20px;line-height:1.3;margin:14px 0 8px}
+#thread{overflow:auto;min-height:0}
+p{white-space:pre-wrap}
+#thread>p:first-child{color:#aaa;margin:6px 0 26px}
+#thread>* ,dialog[open]{animation:enter .26s ease-out}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}}
+#thread>button{margin:20px auto}
+form{background:#1b1b1b;padding:9px 10px 9px 21px;border:1px solid #363636;border-radius:38px;box-shadow:0 8px 32px #0004}
+form:focus-within{border-color:#666}
+input{flex:1}
+#question{border:0;outline:none;padding:8px 0}
+nav{justify-content:center;flex-wrap:wrap;margin:20px 0 6vh}
+nav button{flex:none;max-width:100%;color:#bbb;font-size:13px;border-color:#292929;padding:8px 14px}
+#status{color:#eac490;font-size:14px}
+section:has(.mine,article){text-align:left}
+section:has(.mine,article) h1{font-size:16px;letter-spacing:0;color:#bbb}
+section:has(.mine,article) #thread{flex:1;padding:12px 8px 16px 0}
+section:has(.mine,article) nav{margin:8px 0 12px;flex-wrap:nowrap;overflow:auto;justify-content:start;white-space:nowrap;scrollbar-width:thin}
+section:has(.mine,article) form{order:1}
+#status{order:2}
+.mine{background:#242424;padding:12px 18px;border-radius:23px;margin:24px 0 24px auto;width:fit-content;max-width:85%}
+article,dialog{border:1px solid #2a2a2a;background:#111;border-radius:20px;padding:21px;color:inherit}
+article p{color:#ddd;margin:8px 0}
+article strong{color:#aaa;font-size:14px;font-weight:400}
+article footer{margin-top:20px;flex-wrap:wrap}
+footer input{flex-basis:200px}
+small,#thread b{display:inline-block;background:#242424;color:#ddd;padding:4px 10px;border-radius:9px;font-size:12px;font-weight:600}
+.serve{background:#14263b;color:#90c6ff}
+.sell{background:#102e22;color:#84e8b2}
+.retain,#thread b{background:#36260f;color:#ffce83}
+.educate{background:#291d39;color:#d4aaff}
+dialog{width:min(480px,94%);padding:26px}
+dialog::backdrop,#shade{background:#000a}
+dialog button{margin-top:12px}
+#close{float:right;margin:0}
+#shade,.mobile{display:none}
+@media(max-width:1050px){
+.panel{position:fixed;inset:0 auto 0 0;z-index:3}
+#sources{left:auto;right:0}
+body:has(.panel[aria-hidden=false]) #shade{display:block;position:fixed;inset:0;z-index:2}
+.mobile{display:block}
+}
+@media(max-width:550px){
+header{padding:8px}
+section{padding:0 14px 14px}
+nav{gap:6px;margin-bottom:12px}
+nav button{font-size:12px;padding:7px 10px;white-space:normal}
+article{padding:15px}
+}
+@media(max-height:620px){
+nav{max-height:18vh;overflow:auto;margin:6px 0}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<header>Harbor &amp; Pine Bank · Next Best Experience
-<select id="customer" aria-label="Demo customer"></select><button id="bank">Bank console</button></header>
+<div id="shade"></div>
+<aside class="panel" id="sidebar" aria-hidden="true">
+<div class="row"><div class="brand">Harbor &amp; Pine Bank <span>· Next Best Experience</span></div>
+<button class="icon mobile" aria-label="Close sidebar" data-panel="sidebar">×</button></div>
+<select id="customer" aria-label="Demo customer"></select>
+<button id="fresh"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
+<footer class="switch"><button id="personal">Customer chat</button><button id="staff">Banker view</button></footer>
+<button class="link" id="callback"><svg viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4C12 23 1 12 4 3Z"/></svg>Request a call-back</button>
+<div id="tasks"></div>
+<button class="link" id="bank"><svg viewBox="0 0 24 24"><path d="M2 9l10-6 10 6H2M5 12v6m7-6v6m7-6v6M2 21h20"/></svg>Bank console</button>
+</aside>
+<main>
+<header>
+<button class="icon" aria-label="Toggle sidebar" data-panel="sidebar"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M9 4v16"/></svg></button>
+<button data-panel="sources"><span>Why this? · memory used</span><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
+</header>
+<section>
+<h1 id="welcome">Welcome</h1>
+<div id="thread" aria-live="polite"></div>
+<form id="compose"><input id="question" required placeholder="Ask about your account…" aria-label="Message"><button class="primary icon" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+<nav id="chips"></nav>
+<div id="status" role="status"></div>
+</section></main>
+<aside class="panel" id="sources" aria-hidden="true">
+<div class="row"><strong>Why this? · memory used</strong><button class="icon" aria-label="Close memory" data-panel="sources">×</button></div>
+<div id="evidence"></div></aside>
 <dialog id="drawer"><button id="close">Close</button><h2>Bank console</h2>
 <div id="campaigns"></div><button class="primary" id="launch">Simulate +1 month &amp; launch campaign: Travel Card annual fee waived</button>
 <button id="clear">Reset demo</button><p id="progress"></p></dialog>
-<main><div><section>
-<footer><button id="personal">Customer chat</button><button id="staff">Banker view</button><button id="fresh">New chat</button></footer><br>
-<h1 id="welcome">Welcome</h1>
-<div id="thread" aria-live="polite"></div>
-<nav id="chips"></nav>
-<form id="compose"><input id="question" required placeholder="Ask about your account…" aria-label="Message"><button class="primary">Send</button></form>
-<div id="status" role="status"></div>
-</section>
-<footer><button id="callback">Request a call-back</button></footer><div id="tasks"></div>
-</div>
-<details open><summary>Why this? · memory used</summary><aside id="evidence"></aside></details></main>
 <script>
 const $=id=>document.getElementById(id)
 const customer=$('customer'), thread=$('thread'), evidence=$('evidence')
+const compact=matchMedia('(max-width:1050px)')
+function panel(id,open){
+  $(id).setAttribute('aria-hidden',!open)
+  for(const button of document.querySelectorAll('[data-panel="'+id+'"]')){
+    button.setAttribute('aria-controls',id)
+    button.setAttribute('aria-expanded',open)
+  }
+}
+function closePanels(){
+  panel('sidebar',false)
+  panel('sources',false)
+}
+function layout(){
+  closePanels()
+  panel('sidebar',!compact.matches)
+}
+layout()
+compact.onchange=layout
+$('shade').onclick=closePanels
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && !$('drawer').open){
+    if(compact.matches)closePanels()
+    else panel('sources',false)
+  }
+})
+for(const button of document.querySelectorAll('[data-panel]')){
+  const id=button.dataset.panel
+  button.onclick=()=>panel(id,$(id).getAttribute('aria-hidden')==='true')
+}
+$('sidebar').addEventListener('click',e=>{
+  if(compact.matches && e.target.closest('#staff,#personal,#fresh,#bank'))closePanels()
+})
 let historyItems=[], banker=false
 function add(parent,tag,text='',cls=''){
   const node=document.createElement(tag)
@@ -69,7 +187,7 @@ async function run(fn){
 }
 function card(item){
   const box=add(thread,'article')
-  add(box,'small',item.type.toUpperCase())
+  add(box,'small',item.type.toUpperCase(),item.type.toLowerCase())
   add(box,'h2',item.title)
   add(box,'p',item.action)
   add(box,'strong',item.channel+' · '+item.timing)
@@ -98,7 +216,14 @@ function card(item){
   }
 }
 function render(r){
-    add(thread,'p',r.answer)
+    const reply=add(thread,'p',r.answer)
+    const label='Draft - not sent'
+    if(banker && r.answer.includes(label)){
+      const before=r.answer.slice(0,r.answer.indexOf(label))
+      reply.textContent=before
+      add(reply,'b',label)
+      reply.append(r.answer.slice(before.length+label.length))
+    }
     if(!banker && r.experiences.length)card(r.experiences[0])
     evidence.replaceChildren()
     evidence.scrollTop=0
