@@ -1,7 +1,11 @@
-# Monthly activity
-## Daniel Okafor
-Bakery supplies $4100 stable. Travel $210. No stress flags.
-## Maya Ortiz
-Salary rose from $5200 to $6700 monthly. New baby. Childcare and baby spending rose to $1650 monthly. Idle checking balance $18000. Travel $250. No stress flags.
+## Aisha Khan
+Travel spend rising.
+
+## Omar Haddad
+Stress: low cash balance, terminal volume down three consecutive months.
+
 ## Priya Raman
-Stress: two overdrafts, missed card payment, salary deposits stopped six weeks ago. Groceries up 12%. Travel spending paused.
+Salary moved from 1st to 25th. No confirmed pay rise.
+
+## Mr. Venkat Rao
+Conservative deposit saver.

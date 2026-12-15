@@ -82,6 +82,7 @@ class Record(BaseModel):
 
 
 class Chat(Record):
+    banker: bool = False
     account: str = Field(min_length=0)
     message: str
     history: list[dict[str, str]] = []
@@ -101,7 +102,7 @@ class Followup(Record):
 
 @app.post("/api/chat")
 async def chat(body: Chat):
-    return await agent.recommend(body.account, body.message, body.history)
+    return await agent.recommend(body.account, body.message, body.history, body.banker)
 
 
 @app.post("/api/feedback")
@@ -126,3 +127,27 @@ async def followups(account: str):
             if match:
                 rows[match.groups()] = None
     return [dict(due=d, text=t) for d, t in sorted(rows)]
+
+
+@app.get("/api/greeting")
+async def greeting(customer: str):
+    if customer not in await accounts():
+        raise HTTPException(404, "Unknown customer")
+    return await agent.greeting(customer)
+
+
+@app.get("/api/campaigns")
+async def campaigns():
+    return dict(today=memory.today(), campaigns=await memory.campaigns("All live campaigns"))
+
+
+@app.post("/api/launch")
+async def launch():
+    await memory.launch()
+    return await campaigns()
+
+
+@app.post("/api/reset")
+async def reset():
+    await memory.reset()
+    return {"today": memory.today()}

@@ -20,10 +20,17 @@ form,nav,footer{display:flex;gap:8px;margin-top:14px}nav,footer{flex-wrap:wrap}i
 aside{font-size:14px;max-height:72vh;overflow:auto}aside p{border-bottom:1px solid #eee;padding-bottom:14px}
 #status{color:#81532e}button:disabled{opacity:.55;cursor:wait}
 @media(max-width:780px){main{display:block;margin:16px auto}details{margin-top:14px}section{padding:16px}}
+header button,dialog{color:#123f39}
+dialog{margin:0 0 0 auto;height:100%;max-height:100%;width:min(420px,100%);border:none;padding:30px}
+dialog::backdrop{background:#092a2666}dialog button{margin:8px 0}
 </style>
 <header>Harbor &amp; Pine Bank · Next Best Experience
-<select id="customer" aria-label="Demo customer"></select></header>
+<select id="customer" aria-label="Demo customer"></select><button id="bank">Bank console</button></header>
+<dialog id="drawer"><button id="close">Close</button><h2>Bank console</h2>
+<div id="campaigns"></div><button class="primary" id="launch">Simulate +1 month &amp; launch campaign: Travel Card annual fee waived</button>
+<button id="clear">Reset demo</button><p id="progress"></p></dialog>
 <main><div><section>
+<footer><button id="personal">Customer chat</button><button id="staff">Banker view</button><button id="fresh">New chat</button></footer><br>
 <h1 id="welcome">Welcome</h1>
 <div id="thread" aria-live="polite"></div>
 <nav id="chips"></nav>
@@ -36,7 +43,7 @@ aside{font-size:14px;max-height:72vh;overflow:auto}aside p{border-bottom:1px sol
 <script>
 const $=id=>document.getElementById(id)
 const customer=$('customer'), thread=$('thread'), evidence=$('evidence')
-let historyItems=[]
+let historyItems=[], banker=false
 function add(parent,tag,text='',cls=''){
   const node=document.createElement(tag)
   node.textContent=text
@@ -55,9 +62,10 @@ async function run(fn){
   const controls=document.querySelectorAll('button,select')
   controls.forEach(el=>el.disabled=true)
   $('status').textContent='One moment…'
+  $('progress').textContent='One moment…'
   try{await fn();$('status').textContent=''}
   catch(e){$('status').textContent=e.message}
-  finally{controls.forEach(el=>el.disabled=false)}
+  finally{$("progress").textContent=$("status").textContent;controls.forEach(el=>el.disabled=false)}
 }
 function card(item){
   const box=add(thread,'article')
@@ -68,8 +76,7 @@ function card(item){
   const buttons=add(box,'footer')
   for(const [label,outcome] of [['Accept','accepted'],['Not interested','rejected']]){
     add(buttons,'button',label,outcome==='accepted'?'primary':'').onclick=()=>{
-      const reason=outcome==='accepted'?'I am interested':prompt('What’s your reason? A few words will do.')?.trim()
-      if(!reason)return
+      const reason=outcome==='accepted'?'I am interested':'Not interested'
       run(async()=>{
         await api('feedback',{account:customer.value,title:item.title,type:item.type,outcome,reason})
         buttons.textContent='Preference saved · '+label
@@ -77,17 +84,12 @@ function card(item){
     }
   }
 }
-function ask(message){
-  if(!message.trim())return
-  run(async()=>{
-    $('question').value=''
-    add(thread,'p',message,'mine')
-    thread.scrollTop=thread.scrollHeight
-    const r=await api('chat',{account:customer.value,message,history:historyItems.slice(-10)})
-    historyItems.push({role:'user',content:message},{role:'assistant',content:r.answer})
+function render(r){
     add(thread,'p',r.answer)
-    if(r.experiences.length)card(r.experiences[0])
+    if(!banker && r.experiences.length)card(r.experiences[0])
     evidence.replaceChildren()
+    evidence.scrollTop=0
+    if(r.guard_log.includes("Remembered your request"))add(evidence,"small","Remembered your request")
     const ids=r.experiences[0]?.citations||[]
     for(const hit of r.memory){
       add(evidence,'small',hit.dataset+' · '+hit.id+(ids.includes(hit.id)?' ✓':''))
@@ -95,15 +97,25 @@ function ask(message){
     }
     if(r.guard_log.length)add(evidence,'h2','Decision log')
     for(const line of r.guard_log)add(evidence,'p',line)
+}
+function ask(message){
+  if(!message.trim())return
+  run(async()=>{
+    $('question').value=''
+    add(thread,'p',message,'mine')
+    thread.scrollTop=thread.scrollHeight
+    const r=await api('chat',{account:customer.value,message,banker,history:historyItems.slice(-10)})
+    historyItems.push({role:'user',content:message},{role:'assistant',content:r.answer})
+    render(r)
     thread.scrollTop=thread.scrollHeight
   })
 }
 $('compose').onsubmit=e=>{e.preventDefault();ask($('question').value)}
-for(const text of ['Why was I charged a late fee?','Can I afford a holiday?','I want to close my card','Any offers for me?','How were you built?']){
+for(const text of ['Can you waive the annual fee on my travel card?','Why was I charged a late fee?','My card was declined abroad','Any offers for me?','How were you built?']){
   add($('chips'),'button',text).onclick=()=>ask(text)
 }
 $('callback').onclick=()=>run(async()=>{
-  const due=new Date().toLocaleDateString('sv-SE')
+  const due=(await api('campaigns')).today
   await api('followup',{account:customer.value,text:'Call-back requested',due})
   add($('tasks'),'p','Call-back requested · '+due)
 })
@@ -112,11 +124,41 @@ async function reset(){
   thread.replaceChildren()
   $('tasks').replaceChildren()
   evidence.textContent='Your sources and decision log will appear here.'
-  $('welcome').textContent='Hello, '+customer.value.split(' ')[0]
-  add(thread,'p','How can I help you today?')
+  $('personal').className=banker?'':'primary'
+  $('staff').className=banker?'primary':''
+  $('chips').style.display=banker?'none':'flex'
+  $('callback').hidden=banker
+  $('welcome').textContent=banker?'Banker view · '+customer.value:'Hello, '+customer.value
+  $('question').placeholder=banker?'Ask about this customer…':'Ask about your account…'
+  if(banker){
+    add(thread,'button','What should we do today?').onclick=()=>ask('What should we do today?')
+    return
+  }
+  render(await api('greeting?customer='+encodeURIComponent(customer.value)))
   for(const row of await api('followups?account='+encodeURIComponent(customer.value)))
     add($('tasks'),'p',row.text+' · '+row.due)
 }
+$('fresh').onclick=()=>run(reset)
+$('staff').onclick=()=>run(()=>{banker=true;return reset()})
+$('personal').onclick=()=>run(()=>{banker=false;return reset()})
+function showBank(data){
+  const box=$('campaigns')
+  box.replaceChildren()
+  add(box,'small','Demo date · '+data.today)
+  for(const text of data.campaigns)add(box,'p',text)
+  if(!data.campaigns.length)add(box,'p','No live campaigns')
+}
+$('bank').onclick=()=>run(async()=>{
+  showBank(await api('campaigns'))
+  $('drawer').showModal()
+})
+$('close').onclick=()=>$('drawer').close()
+$('launch').onclick=()=>run(async()=>showBank(await api('launch',{})))
+$('clear').onclick=()=>run(async()=>{
+  await api('reset',{})
+  $('drawer').close()
+  await reset()
+})
 customer.onchange=()=>run(reset)
 run(async()=>{
   for(const name of await api('accounts'))add(customer,'option',name)

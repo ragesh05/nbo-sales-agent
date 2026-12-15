@@ -1,10 +1,7 @@
-# Harbor & Pine Bank
-Open disputes or complaints require service first. Financial stress allows only retention or education. Never promote without channel consent or repeat owned products or rejections within 90 days unless a subsequent documented change applies to the rejection.
-Choose one relevant action. Service and support are non-promotional.
-# Type | Title | What happens | Channel | Timing | Components
-serve | Fee review and dispute escalation | We can escalate the duplicate terminal charge, request a refund and call you today to review the late fee. | Phone | Today | billing,care,cx
-retain | Hardship support | We can review a hardship plan and fee waiver with you while discussing your card closure request. | In-app chat | Today | spending,billing,cx
-educate | Budgeting tool | We can walk you through a budget for essential expenses and upcoming payments. | In-app chat | Today | spending
-sell | High-yield savings | You can set aside idle checking funds in an interest-earning savings account. | App push | This week | spending,marketing,cx
-sell | Education savings | You can start saving for your child's education as a new parent. | App push | This week | spending,marketing,cx
-sell | Business credit line | Pre-approved business owners can review working capital options. | Phone | This week | spending,marketing
+Match Need to the exact title. Annual fee waivers require a live campaign.
+serve | Overseas decline | Unblock the card, send an apology SMS and waive the decline-related fee. Pause upgrade offers and surveys. | SMS | Now | billing,marketing,cx,care
+serve | Payday alignment | Move the card due date to payday on the 25th and waive the late fee. Pause car-loan promotions. | In-app | Now | billing,marketing,cx,care,spending
+retain | Settlement support | Your relationship manager can help arrange faster next-day settlement and discuss a small working-capital loan if that would ease cash flow. | Relationship manager | Now | billing,cx,care,spending
+educate | Deposit renewal | One coordinated phone call with your banker to discuss a single low-risk option, a fixed deposit renewal ladder. | Phone | One week before maturity | billing,cx,care
+sell | No-FX-fee travel card | Consider a no-FX-fee travel card after service resolution with rising travel spend. | In-app | Later | marketing,spending
+sell | Savings plan | Consider a savings plan after a confirmed pay rise and consent. | In-app | Later | marketing,spending

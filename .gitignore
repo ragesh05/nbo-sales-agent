@@ -14,3 +14,4 @@ node_modules/
 .entire/logs/
 screens-private/
 data_runtime/followups.jsonl
+data_runtime/clock.json

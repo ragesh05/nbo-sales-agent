@@ -1,5 +1,6 @@
 from datetime import date, timedelta
-from unittest import TestCase
+from unittest import TestCase, IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from nbo.agent import Assessment, decisions, guard
 from nbo.memory import _account_excerpt, DATA, FILES
@@ -8,7 +9,7 @@ from nbo.memory import _account_excerpt, DATA, FILES
 class BankingTests(TestCase):
     today = date(2026, 12, 15)
 
-    def evaluate(self, customer="Maya Ortiz", **changes):
+    def evaluate(self, customer="Aisha Khan", **changes):
         snippets = []
         for dataset, path in FILES.items():
             text = _account_excerpt(dataset, (DATA / path).read_text(), customer)
@@ -20,7 +21,7 @@ class BankingTests(TestCase):
         return guard(state, snippets, list(decisions(snippets)), self.today)[0]
 
     def test_service_overrides_stress_and_sales(self):
-        cards = self.evaluate("Daniel Okafor", spending="Stress: overdrafts")
+        cards = self.evaluate("Aisha Khan", spending="Stress: overdrafts")
         self.assertEqual([c["type"] for c in cards], ["serve"])
         self.assertIn("billing", cards[0]["components"])
         self.assertIn("care", cards[0]["citations"])
@@ -29,30 +30,27 @@ class BankingTests(TestCase):
         for key in ("billing", "care"):
             self.assertEqual(self.evaluate(**{key: "OPEN dispute"})[0]["type"], "serve")
 
-    def test_stress(self):
-        self.assertEqual(self.evaluate("Priya Raman")[0]["type"], "retain")
+    def test_cast(self):
+        for name, kind, title in [
+            ("Omar Haddad", "retain", "Settlement support"),
+            ("Priya Raman", "serve", "Payday alignment"),
+            ("Mr. Venkat Rao", "educate", "Deposit renewal"),
+            ("Aisha Khan", "serve", "Overseas decline"),
+        ]:
+            card, = self.evaluate(name)
+            self.assertEqual((card["type"], card["title"]), (kind, title))
 
-    def test_consent(self):
-        self.assertEqual(self.evaluate()[0]["channel"], "App push")
-        for directive in ("Consent: None", "Opt-out: App push", "Opt-out: All"):
-            self.assertFalse(self.evaluate(marketing=directive))
-        self.assertTrue(self.evaluate(marketing="Opt-out: Email"))
-
-    def test_owned(self):
-        self.assertEqual(self.evaluate(customers="Owned: High-yield savings")[0]["title"], "Education savings")
-
-    def test_rejection_window(self):
-        for days in (90, 91):
-            when = self.today - timedelta(days=days)
-            cards = self.evaluate(marketing=f"{when} rejected High-yield savings because of fees.")
-            self.assertEqual(cards[0]["title"] == "High-yield savings", days > 90)
-
-    def test_feedback(self):
-        feedback = ("Account: Maya Ortiz\nOn 2026-12-10, the outcome for sell: "
-                    "High-yield savings was rejected because of fees.")
-        self.assertEqual(self.evaluate(feedback=feedback)[0]["title"], "Education savings")
-        self.assertEqual(self.evaluate(feedback=feedback,
-                        marketing="Change: High-yield savings | 2026-12-12 | fees removed")[0]["title"], "High-yield savings")
+    def test_campaign_rules(self):
+        from nbo.agent import campaign_allowed
+        hits = [dict(dataset="marketing", text="Consent: In-app"),
+                dict(dataset="care", text="OPEN issue")]
+        self.assertTrue(campaign_allowed(hits, [], "Campaign X", True))
+        self.assertFalse(campaign_allowed(hits, [], "Campaign X", False))
+        for outcome in ("accepted", "rejected"):
+            feedback = dict(dataset="feedback", text=f"Account: Aisha Khan\nOn 2026-12-10, the outcome for serve: Campaign X was {outcome} because preference.")
+            self.assertFalse(campaign_allowed(hits, decisions([feedback]), "Campaign X", True))
+        hits.append(dict(dataset="marketing", text="Opt-out: Email"))
+        self.assertFalse(campaign_allowed(hits, [], "Campaign X", True))
 
     def test_isolation(self):
         for dataset in FILES.keys() - {"playbook"}:
@@ -74,3 +72,59 @@ class LoadTests(TestCase):
              patch.object(memory.cognee, "remember", AsyncMock()) as remember:
             asyncio.run(memory.load_all())
             remember.assert_not_awaited()
+
+
+class SalesGuardTests(TestCase):
+    def cards(self, restrictions="", owned="", days=91):
+        from nbo.agent import Signal
+        today = date(2026, 12, 15)
+        when = today - timedelta(days=days)
+        records = {
+            "customers": "Owned: " + owned,
+            "marketing": f"Consent: In-app\nSavings plan\n{when} rejected Savings plan because fees\n{restrictions}",
+            "billing": "", "care": "", "spending": "Pay rise",
+            "playbook": "sell | Savings plan | Save | In-app | Today | marketing,spending",
+        }
+        snippets = [dict(id=k, dataset=k, text=v) for k, v in records.items()]
+        state = Assessment(answer="", signals=[Signal(component="spending", fact="Pay rise")],
+                           open_issue=False, financial_stress=False, eligible_titles=["Savings plan"])
+        return guard(state, snippets, list(decisions(snippets)), today)[0]
+
+    def test_campaign_consent_and_ownership(self):
+        self.assertTrue(self.cards("Opt-out: Email"))
+        self.assertFalse(self.cards("Opt-out: In-app"))
+        self.assertFalse(self.cards("Consent: None"))
+        self.assertFalse(self.cards(owned="Savings plan"))
+
+    def test_recent_rejection_until_material_change(self):
+        self.assertFalse(self.cards(days=90))
+        self.assertTrue(self.cards(days=91))
+        self.assertTrue(self.cards("Change: Savings plan | 2026-12-12 | fees removed", days=90))
+
+
+
+
+class GreetingTests(IsolatedAsyncioTestCase):
+    async def test_request_is_the_search_query_and_feedback_suppresses_campaign(self):
+        from nbo import agent
+        account = "Aisha Khan"
+        question = "Can you waive my Voyager annual fee?"
+        request = dict(dataset="customer_requests",
+                       text=f"Account: {account}\nOn 2026-12-15, requested: {question}")
+        hits = [dict(dataset=k, text=_account_excerpt(k, (DATA / path).read_text(), account))
+                for k, path in FILES.items()]
+        campaign = "Campaign TEST launched 2027-01-14: Fee relief"
+        match = agent.Match(fulfilled=True, service=True, subject="waiving your fee")
+        with patch.object(agent.memory, "recall_context", AsyncMock(side_effect=[[request], hits, [request], hits])), \
+             patch.object(agent.memory, "campaigns", AsyncMock(return_value=[campaign])) as search, \
+             patch.object(agent.memory, "today", return_value=date(2027, 1, 14)), \
+             patch.object(agent, "model", MagicMock()), \
+             patch.object(agent, "generate", AsyncMock(return_value=match)):
+            result = await agent.greeting(account)
+            search.assert_awaited_once_with(question)
+            self.assertLess(result["answer"].index("unblock"), result["answer"].index("Good news"))
+            self.assertIn("last month", result["answer"])
+            self.assertEqual(result["experiences"][0]["citations"], ["S1", "S2"])
+            self.assertEqual([h["dataset"] for h in result["memory"][:2]], ["customer_requests", "campaigns"])
+            hits.append(dict(dataset="feedback", text=f"Account: {account}\nOn 2027-01-14, the outcome for serve: Campaign TEST was accepted because yes."))
+            self.assertFalse((await agent.greeting(account))["experiences"])

@@ -1,7 +1,11 @@
-# Customer experience
-## Daniel Okafor
-Frustrated, CSAT 2/5. Prefers a phone call today.
-## Maya Ortiz
-Positive, NPS 9. Prefers app push.
+## Aisha Khan
+Poor experience with NPS survey and upgrade during decline.
+
+## Omar Haddad
+Churn risk from settlement delays.
+
 ## Priya Raman
-Negative sentiment, NPS fell from 8 to 3. Wants to close her card. Prefers private in-app chat.
+Poorly timed car-loan promo.
+
+## Mr. Venkat Rao
+Avoid multiple contacts. Prefers phone and low risk.

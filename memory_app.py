@@ -13,7 +13,7 @@ async def main():
     ask.add_argument("--account", default="")
     args = parser.parse_args()
     if args.command == "load":
-        await memory.load_all()
+        await memory.load_all(refresh=True)
     else:
         for hit in await memory.recall_context(args.account, args.question):
             print(f"[{hit['dataset']}] {hit['text']}")

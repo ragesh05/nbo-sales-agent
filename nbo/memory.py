@@ -1,6 +1,7 @@
+import json
 import logging
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -12,12 +13,12 @@ import cognee
 DATA = ROOT / "data"
 FILES = {
     "customers": "customers.md",
-    **{name: f"{name}.md" for name in ("billing", "marketing", "cx", "care", "spending")},
+    **{name: f"{name}.md" for name in ("billing", "marketing", "cx", "care", "spending", "chat_complaint_logs", "account_transaction_notes")},
     "playbook": "nbx_playbook.md",
 }
 
 
-DATASETS = {**FILES, "feedback": None, "followups": None, "build_history": "checkpoint_*.md"}
+DATASETS = {**FILES, "customer_requests": None, "campaigns": None, "feedback": None, "followups": None, "build_history": "checkpoint_*.md"}
 
 
 async def recall_build(question):
@@ -28,8 +29,11 @@ async def recall_build(question):
             for i, hit in enumerate(hits, 1)]
 
 
-async def load_all():
+async def load_all(refresh=False):
     existing = {d.name: d.id for d in await cognee.datasets.list_datasets()}
+    if refresh:
+        for name in FILES.keys() & existing.keys():
+            await cognee.datasets.empty_dataset(existing.pop(name))
     retired = ("accounts", "transactions", "tickets", "channels", "offers",
                "purchases", "interactions", "catalog")
     if existing.keys() & set(retired):
@@ -61,23 +65,23 @@ def _account_excerpt(dataset, text, account):
                     return (header + section).strip()
             return ""
         return ""
-    if dataset in ("feedback", "followups"):
+    if dataset in ("feedback", "followups", "customer_requests"):
         return text if text.split("\n", 1)[0].casefold() == f"account: {key}" else ""
-    if dataset != "playbook":
+    if dataset not in ("playbook", "campaigns"):
         return ""
     return text
 
 
-async def recall_context(account: str, question: str) -> list[dict[str, str]]:
+async def recall_context(account: str, question: str, *, datasets=None) -> list[dict[str, str]]:
     available = {d.name for d in await cognee.datasets.list_datasets()}
     snippets = []
-    for dataset in DATASETS:
+    for dataset in DATASETS if datasets is None else datasets:
         if dataset == "build_history" or dataset not in available:
             continue
         hits = await cognee.recall(
             f"feedback outcomes for {account}" if dataset == "feedback" else f"{account} {question}".strip(),
             datasets=[dataset],
-            top_k=100 if dataset == "feedback" else 15,
+            top_k=100 if dataset in ("feedback", "customer_requests") else 15,
             query_type=cognee.SearchType.CHUNKS,
             auto_route=False,
             scope="graph",
@@ -97,7 +101,11 @@ async def recall_context(account: str, question: str) -> list[dict[str, str]]:
 
 
 async def _record(dataset, account, message):
-    record = f"Account: {account}\nOn {date.today().isoformat()}, {message}"
+    record = f"Account: {account}\nOn {today().isoformat()}, {message}"
+    await save(dataset, record)
+
+
+async def save(dataset, record):
     await cognee.remember(record, dataset_name=dataset, self_improvement=False)
     try:
         await cognee.improve(dataset=dataset)
@@ -113,3 +121,36 @@ async def remember_feedback(account, title, type, outcome, reason):
 
 async def remember_followup(account, text, due):
     await _record("followups", account, f"a follow-up was scheduled for {due}: {text}")
+
+
+CLOCK = ROOT / "data_runtime/clock.json"
+
+
+def today():
+    return date.fromisoformat(json.loads(CLOCK.read_text())["today"]) if CLOCK.exists() else date.today()
+
+
+async def launch():
+    day = today() + timedelta(days=30)
+    CLOCK.parent.mkdir(exist_ok=True)
+    await save("campaigns", f"Campaign TRAVEL-FEE-WAIVE launched {day}: Voyager Travel Card annual fee "
+               "($95) waived for one year for existing cardholders with marketing consent; apply on request.")
+    tmp = CLOCK.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"today": str(day)}))
+    tmp.replace(CLOCK)
+
+
+async def reset():
+    for dataset in await cognee.datasets.list_datasets():
+        if dataset.name in {"campaigns", "customer_requests", "feedback", "followups"}:
+            if await cognee.datasets.list_data(dataset.id):
+                await cognee.datasets.empty_dataset(dataset.id)
+    CLOCK.unlink(missing_ok=True)
+
+
+async def campaigns(query):
+    if "campaigns" not in {d.name for d in await cognee.datasets.list_datasets()}:
+        return []
+    hits = await cognee.recall(query, datasets=["campaigns"], query_type=cognee.SearchType.CHUNKS,
+                               auto_route=False, scope="graph", top_k=100)
+    return [h.text.strip() for h in hits]

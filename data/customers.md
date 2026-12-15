@@ -1,10 +1,12 @@
-# Harbor & Pine Bank | Fictional profiles
-## Daniel Okafor
-Owner of Okafor Bakery LLC.
-Owned: Business checking, Business loan
-## Maya Ortiz
-Retail customer, age 34.
-Owned: Checking, Credit card
+## Aisha Khan
+Salaried
+Owned: Voyager Travel Card
+
+## Omar Haddad
+SME merchant at Haddad Spice Traders
+
 ## Priya Raman
-Retail customer.
-Owned: Checking, Credit card, Mortgage
+Young professional
+
+## Mr. Venkat Rao
+Retiree
