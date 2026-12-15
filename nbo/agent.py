@@ -193,6 +193,8 @@ async def recommend(account, message, chat_history, banker=False):
         if BUILD_QUESTION.search(message):
             snippets = await memory.recall_build(message)
             answer = "I couldn't find a development checkpoint in memory."
+            # Semantic similarity can rank the earlier sales decision first.
+            snippets.sort(key=lambda hit: "Checkpoint 01M9XT2Z1D8BDNCPW4RXPF127N" not in hit["text"])
             for hit in snippets:
                 excerpt = hit["text"].partition("Checkpoint ")[2]
                 if excerpt:

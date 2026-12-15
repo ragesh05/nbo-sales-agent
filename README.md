@@ -1,47 +1,61 @@
-# Next Best Experience - Banking
+# Next Best Experience - Banking (Harbor & Pine Bank)
 
-Harbor & Pine Bank is fictional. Choose a demo profile and ask a question in your own words. Expand “Why this? · memory used” to see recalled records and blocked actions. The dropdown simulates login.
+Live demo: <TBD>
 
-| Customer | Expected priority |
+Repo: https://entire.com/et/nbo-agent/nbo-sales-agent
+
+**Problem** — Customers repeat requests across conversations and receive promotions while service problems remain unresolved. Harbor & Pine Bank remembers what customers asked for and brings it up when the bank can help.
+
+**Track — Company Brain.** Customers and bankers draw on the same institutional memory across billing, service, marketing and product teams.
+
+**Data sources and Cognee datasets** — All bank records are synthetic.
+
+| Source | Datasets |
 | --- | --- |
-| Aisha Khan | Salaried Voyager cardholder. Unblock the card, apologize by SMS, waive the decline fee and pause upgrades and surveys. Consider no-FX-fee travel later. |
-| Omar Haddad | Retain Haddad Spice Traders with next-day settlement and optional working capital through the relationship manager. |
-| Priya Raman | Move the due date to the 25th and waive the late fee. Stop car-loan promotions. Consider savings after a pay rise. |
-| Mr. Venkat Rao | One banker call a week before maturity about a low-risk deposit renewal ladder. |
+| Profiles, chat and complaint logs, account and transaction notes | `customers`, `chat_complaint_logs`, `account_transaction_notes` |
+| Five banking components and the NBX playbook | `billing`, `marketing`, `cx`, `care`, `spending`, `playbook` |
+| Customer requests, campaign launches, decisions and scheduled calls | `customer_requests`, `campaigns`, `feedback`, `followups` |
+| Entire checkpoint excerpts | `build_history` |
 
-## Hero scenario
+**Runtime memory** — FastAPI asks Cognee for relevant chunks on each turn. The model extracts signals and matches remembered requests to campaigns. A Python guard prioritizes billing and care fixes, checks financial stress and marketing consent, then considers ownership and recent rejections before recommending an offer. Component tags connect each recommendation to its evidence.
 
-1. Open Bank console and reset. Select Aisha and ask “Can you waive the annual fee on my travel card?” Check Why this for “Remembered your request”. The decline fee is separate.
-2. Start a new chat. No annual waiver is available yet. Launch the campaign in Bank console to advance the clock 30 days.
-3. Click New chat as Aisha. The greeting prioritizes the unresolved decline and presents the requested benefit. Inspect the customer_requests and campaigns badges. Either decision suppresses repeat greetings for this campaign, including after restart.
-4. Try the other customers. Switch to Banker view to review an unsent message or phone script from care memory. Reset clears requests, campaigns, feedback, follow-ups and the simulated date in data_runtime/clock.json.
+**Entire** tracked Codex sessions and checkpoints were pushed to `et/nbo-agent/nbo-sales-agent`. The highlight is **01M9XT2Z1D8BDNCPW4RXPF127N**, which introduced the ordered banking guard, component attribution and customer-facing chat. Earlier checkpoint **01M9XRMH00P971KVYANQTH3V32** records the original ranking decision.
 
-Cognee retrieves the chat and complaint logs, account and transaction notes, profiles, five components and playbook at runtime. The model identifies unmet requests. Each request supplies the search text for campaign recall. GPT-4o-mini judges fit and Python checks permissions, service priority and prior decisions. All records are synthetic. No messages or transactions are executed.
+**Bonus features**
 
-[McKinsey’s NBX article](https://www.mckinsey.com/capabilities/growth-marketing-and-sales/our-insights/next-best-experience-how-ai-can-power-every-customer-interaction) reports potential gains of 15–20% higher CSAT, 5–8% revenue uplift and 20–30% lower cost to serve. These are industry estimates. This demo does not measure business impact.
+- Feedback uses Cognee remember and improve so later recommendations reflect customer decisions.
+- The **Why this?** panel exposes recalled evidence and blocked actions.
+- The agent remembers unmet requests, schedules call-back follow-ups and drafts messages. It never sends messages or executes transactions.
+- The app explains its development from checkpoint memory.
+- Banker view and customer chat share one memory.
+
+## Three-minute customer demo
+
+Start with a reset in **Bank console**. The profile selector simulates login.
+
+1. **0:00–1:10 · Aisha Khan** — “Can you waive the annual fee on my travel card?” No annual waiver is available yet. Open **Why this?** to see the remembered request. The overseas decline needs attention first and its fee is separate. In **Bank console**, choose **Simulate +1 month & launch campaign**. Restart the server or simply click **New chat** as Aisha. Before typing, look for good news about the annual waiver alongside decline support. Inspect the request and campaign evidence, then click **Accept**.
+2. **1:10–1:35 · Priya Raman** — “My salary arrives after my bill is due. Can you help with the late fee?” Look for a waiver and a move to the 25th. Check why car-loan promotions are blocked.
+3. **1:35–2:00 · Omar Haddad** — “My shop’s settlements keep arriving late. What can you do?” Look for next-day settlement through the relationship manager.
+4. **2:00–2:20 · Mr. Venkat Rao** — “My deposit matures soon. Can someone call me about a low-risk option?” Look for one banker call and a deposit renewal ladder.
+5. **2:20–3:00 · Behind the scenes** — Ask “How were you built?” and find the banking checkpoint above. Switch to **Banker view** and ask about the deposit again. Compare the draft phone script with the customer advice and inspect the shared evidence.
 
 ## Run locally
 
-Use the configured virtual environment and Cognee and OpenAI credentials. Stop the server with `fuser -k 8080/tcp` before loading local memory.
+Use the configured virtual environment and Cognee and OpenAI credentials. If the server is already running, stop it with `fuser -k 8080/tcp` before loading local memory.
 
 ```sh
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python memory_app.py load
+.venv/bin/python -m unittest discover -s tests
 ./run.sh
 ```
 
-Open http://localhost:8080. Loading refreshes the static banking datasets. Checkpoints remain in build_history. Ask “How were you built?” for the original checkpoint.
+**Success check** — Open http://localhost:8080 and confirm all four profiles appear. In another terminal run the following checks.
 
-FastAPI retrieves Cognee CHUNKS on each chat turn. The model extracts component-tagged signals and answers the question. Python selects at most one action from the recalled playbook. The demo records preferences and call-back requests without contacting customers or executing transactions.
+```sh
+curl -fsS http://localhost:8080/api/health
+curl -fsS http://localhost:8080/api/chat -H 'Content-Type: application/json' \
+  -d '{"account":"Aisha Khan","message":"How were you built?"}'
+```
 
-POST /api/chat takes account, message and optional history. POST /api/feedback takes account, title, type, outcome (accepted or rejected) and reason. POST /api/followup takes account, text and an ISO due date. Both writes use Cognee remember and improve. GET /api/followups?account=... recalls scheduled tasks.
-
-Run tests with `.venv/bin/python -m unittest discover -s tests`.
-
-## Design decision: component-ordered NBX guard
-
-We tried sales-style single-offer ranking. We learned that billing fixes and customer care must come first in banking. Financial stress and consent must outrank sales, and customers need to see which records shaped a recommendation.
-
-We changed the Python guard to check billing disputes and care complaints first, then spending stress, marketing permissions, ownership and recent rejections. Only then can spending signals support a sale. CX supplies sentiment and contact preferences. Each card includes component tags and citations to the recalled snippets.
-
-Marketing records use an explicit channel allowlist. Opt-outs override it. A rejection blocks the same playbook title for 90 days unless marketing documents a later change in the form `Change: Product title | YYYY-MM-DD | reason`.
+Expect `{"status":"ok"}` and a chat answer citing `01M9XT2Z1D8BDNCPW4RXPF127N` from `build_history`. After Aisha accepts, a fresh chat should skip the same campaign. Reset in **Bank console** to clear requests, campaigns, feedback, follow-ups and the simulated date while keeping build history.
