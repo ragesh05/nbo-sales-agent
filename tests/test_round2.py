@@ -50,11 +50,39 @@ class RoundTwo(IsolatedAsyncioTestCase):
         self.assertNotIn("Payday alignment", after["answer"])
         self.assertFalse((await agent.recommend("Mike Johnson", "asdf qwe", []))["guard_log"])
 
+    async def test_rejection_then_fee_and_raise(self):
+        name = "Jessica Miller"
+        card = (await agent.greeting(name))["experiences"][0]
+        feedback = await self.decide(name, card, "rejected")
+        self.assertEqual(feedback["message"], agent.ACKNOWLEDGEMENT)
+        for _ in range(2):
+            reply = await agent.recommend(name, "Why was I charged a late fee?", [])
+            for term in ("1st", "25th", "miss", "due date"):
+                self.assertIn(term, reply["answer"])
+            self.assertNotIn(agent.ACKNOWLEDGEMENT, reply["answer"])
+            self.assertFalse(reply["experiences"])
+        reply = await agent.recommend(name, "I just got a pay rise!", [])
+        for term in ("Congratulations", "late fee", "savings plan", "in chat"):
+            self.assertIn(term, reply["answer"])
+        self.assertFalse(reply["experiences"])
+        self.assertIn("no email", str(reply["guard_log"]))
+        later = await agent.recommend(name, "Any offers?", [])
+        self.assertTrue(any(h["dataset"] == "spending" and "Confirmed pay rise." in h["text"]
+                            for h in later["memory"]))
+
+    async def test_nonsense_suggestions(self):
+        for message in ("zxqv blorp", "asdkjh qwe 123 ???"):
+            reply = await agent.recommend("Robert Thompson", message, [])
+            self.assertFalse(reply["experiences"])
+            for term in ("didn’t understand", "balance", "fee", "card problem"):
+                self.assertIn(term, reply["answer"])
+
     async def test_settlement(self):
         for banker in (True, False):
             d = await agent.recommend("Mike Johnson", "Any offers?", [], banker)
             self.assertEqual("Staff actions" in str(d["guard_log"]), banker)
-            for term in ("loan", "next-day"):
+            for term in ("small working-capital loan", "faster next-day settlement", "relationship manager"):
+                self.assertIn(term, d["experiences"][0]["action"])
                 self.assertIn(term, d["experiences"][0]["customer_message"])
 
     async def test_campaign(self):

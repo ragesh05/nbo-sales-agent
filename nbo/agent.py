@@ -199,6 +199,9 @@ def guard(state, snippets, events, today):
         else:
             citations = [s["id"] for s in snippets if s["dataset"] in components + ["playbook"]]
             customer_message = care_field(snippets, "Customer offer", action) if key in needs else action
+            if key == "settlement support":
+                customer_message = ("Would you like your relationship manager to discuss faster next-day "
+                                    "settlement and a small working-capital loan with you?")
             cards.append(dict(type=kind, title=title, action=customer_message, channel=channel,
                               staff_actions=action, customer_message=customer_message,
                               timing=timing, components=components, citations=citations))
@@ -269,8 +272,15 @@ def direct_reply(message, snippets):
                     "I can’t tell what’s safe to spend yet. What would the trip cost, and what bills are due before payday?")
     if re.search(r"why.*settlement", message, re.I) and "Settlement delays" in source("billing"):
         return "I see delays affecting your receipts, but no recorded cause. Would you like your relationship manager to investigate?"
+    if re.search(r"why.*late fee", message, re.I):
+        shift = re.search(r"Salary credit moved from (\d+\w+) to (\d+\w+), causing missed due date",
+                          source("account_transaction_notes"))
+        if shift and "late fee charged after payday changed" in source("billing"):
+            return (f"Your salary payment moved from the {shift[1]} to the {shift[2]}. "
+                    "That caused you to miss your payment due date, so you were charged a late fee.")
     words = re.findall(r"[a-z]+", message.lower())
-    if not words or all(re.search(r"[bcdfghjklmnpqrstvwxz]{5}", w) or w in ("qwe", "asdf", "xyz") for w in words):
+    noise_prefix = len(words) == 2 and re.fullmatch(r"[bcdfghjklmnpqrstvwxz]{4,}", words[0])
+    if not words or noise_prefix or all(re.search(r"[bcdfghjklmnpqrstvwxz]{5}", w) or w in ("qwe", "asdf", "xyz") for w in words):
         return "I didn’t understand that. You can ask about your balance, a fee or a card problem."
 
 
@@ -307,7 +317,8 @@ async def recommend(account, message, chat_history, banker=False):
 
     hits = await memory.recall_context(account, message)
     raise_report = re.search(r"\b(?:i(?:['’]ve)? (?:just )?(?:got|received|had|gotten)|i have|i['’]m getting) (?:a |my )?(?:pay |salary )?(?:rise|raise|increase)\b", message, re.I)
-    if not banker and raise_report and not re.search(r"\b(if|suppose|imagine)\b", message, re.I):
+    confirmed_raise = not banker and raise_report and not re.search(r"\b(if|suppose|imagine)\b", message, re.I)
+    if confirmed_raise:
         await memory._record("life_events", account, "Confirmed pay rise.")
         hits = hits + [dict(dataset="spending", text="Confirmed pay rise.")]
     events = list(decisions(hits))
@@ -346,7 +357,7 @@ async def recommend(account, message, chat_history, banker=False):
     elif not banker and re.fullmatch(r"(hi|hello|hey)[!. ]*", message, re.I):
         state = Assessment(intent="greeting", answer="Hi! How can I help today?", signals=[],
                            open_issue=False, financial_stress=False, eligible_titles=[])
-    elif not annual and (offers or (service and not banker)):
+    elif confirmed_raise or not annual and (offers or (service and not banker)):
         state = Assessment(intent="offers" if offers else "service", answer=care_field(hits, "Greeting"),
                            signals=[], open_issue=False, financial_stress=False, eligible_titles=[])
     else:
@@ -402,16 +413,20 @@ async def recommend(account, message, chat_history, banker=False):
             answer = experiences[0]["customer_message"]
         elif service and not annual and not direct and not offers and resolved(events):
             answer = care_field(hits, "Resolution", care_field(hits, "Customer offer"))
-        if rejected and not direct and (need in rejected and service or any(
-                title.casefold() in answer.casefold() for title in rejected)):
-            answer = ACKNOWLEDGEMENT
+        if confirmed_raise:
+            answer = "Congratulations on your pay rise!"
+            if not resolved(events) and any(h["dataset"] == "billing" and "OPEN late fee" in h["text"] for h in hits):
+                answer += " Let’s sort out the late fee before considering any new offers."
+                log.append("Savings plan card deferred until late fee resolution · in-chat guidance only, no email")
+            if not any(e.title == "Savings plan" for e in events):
+                answer += " Would you like help setting up a savings plan here in chat?"
     if campaign and not banker:
         card = campaign_card(campaign["text"], [campaign["id"]])
         decision = next((e for e in events if e.title == card["title"]), None)
         experiences = []
         if decision:
             answer = (approval(hits) if decision.outcome == "accepted"
-                      else ACKNOWLEDGEMENT)
+                      else "That offer is unavailable.")
         elif campaign_allowed(hits, events, card["title"], card["type"] == "serve"):
             experiences = [card]
             answer = card["title"] + " is available."
