@@ -9,7 +9,7 @@ from nbo.memory import _account_excerpt, DATA, FILES
 class BankingTests(TestCase):
     today = date(2026, 12, 15)
 
-    def evaluate(self, customer="Aisha Khan", **changes):
+    def evaluate(self, customer="Emily Carter", **changes):
         snippets = []
         for dataset, path in FILES.items():
             text = _account_excerpt(dataset, (DATA / path).read_text(), customer)
@@ -21,7 +21,7 @@ class BankingTests(TestCase):
         return guard(state, snippets, list(decisions(snippets)), self.today)[0]
 
     def test_service_overrides_stress_and_sales(self):
-        cards = self.evaluate("Aisha Khan", spending="Stress: overdrafts")
+        cards = self.evaluate("Emily Carter", spending="Stress: overdrafts")
         self.assertEqual([c["type"] for c in cards], ["serve"])
         self.assertIn("billing", cards[0]["components"])
         self.assertIn("care", cards[0]["citations"])
@@ -32,10 +32,10 @@ class BankingTests(TestCase):
 
     def test_cast(self):
         for name, kind, title in [
-            ("Omar Haddad", "retain", "Settlement support"),
-            ("Priya Raman", "serve", "Payday alignment"),
-            ("Mr. Venkat Rao", "educate", "Deposit renewal"),
-            ("Aisha Khan", "serve", "Overseas decline"),
+            ("Mike Johnson", "retain", "Settlement support"),
+            ("Jessica Miller", "serve", "Payday alignment"),
+            ("Robert Thompson", "educate", "Deposit renewal"),
+            ("Emily Carter", "serve", "Overseas decline"),
         ]:
             card, = self.evaluate(name)
             self.assertEqual((card["type"], card["title"]), (kind, title))
@@ -47,7 +47,7 @@ class BankingTests(TestCase):
         self.assertTrue(campaign_allowed(hits, [], "Campaign X", True))
         self.assertFalse(campaign_allowed(hits, [], "Campaign X", False))
         for outcome in ("accepted", "rejected"):
-            feedback = dict(dataset="feedback", text=f"Account: Aisha Khan\nOn 2026-12-10, the outcome for serve: Campaign X was {outcome} because preference.")
+            feedback = dict(dataset="feedback", text=f"Account: Emily Carter\nOn 2026-12-10, the outcome for serve: Campaign X was {outcome} because preference.")
             self.assertFalse(campaign_allowed(hits, decisions([feedback]), "Campaign X", True))
         hits.append(dict(dataset="marketing", text="Opt-out: Email"))
         self.assertFalse(campaign_allowed(hits, [], "Campaign X", True))
@@ -107,7 +107,7 @@ class SalesGuardTests(TestCase):
 class GreetingTests(IsolatedAsyncioTestCase):
     async def test_request_is_the_search_query_and_feedback_suppresses_campaign(self):
         from nbo import agent
-        account = "Aisha Khan"
+        account = "Emily Carter"
         question = "Can you waive my Voyager annual fee?"
         request = dict(dataset="customer_requests",
                        text=f"Account: {account}\nOn 2026-12-15, requested: {question}")

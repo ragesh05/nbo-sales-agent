@@ -75,8 +75,21 @@ function card(item){
   add(box,'strong',item.channel+' · '+item.timing)
   const buttons=add(box,'footer')
   for(const [label,outcome] of [['Accept','accepted'],['Not interested','rejected']]){
-    add(buttons,'button',label,outcome==='accepted'?'primary':'').onclick=()=>{
-      const reason=outcome==='accepted'?'I am interested':'Not interested'
+    const button=add(buttons,'button',label,outcome==='accepted'?'primary':'')
+    let input
+    button.onclick=()=>{
+      if(outcome==='rejected' && !input){
+        input=add(buttons,'input')
+        input.placeholder='Why isn’t this a fit? (optional)'
+        input.setAttribute('aria-label',input.placeholder)
+        input.maxLength=200
+        input.onkeydown=e=>{if(e.key==='Enter')button.click()}
+        buttons.insertBefore(input,button)
+        button.textContent='Send feedback'
+        input.focus()
+        return
+      }
+      const reason=outcome==='accepted'?'I am interested':input.value.trim() || 'Not interested'
       run(async()=>{
         await api('feedback',{account:customer.value,title:item.title,type:item.type,outcome,reason})
         buttons.textContent='Preference saved · '+label
@@ -131,7 +144,8 @@ async function reset(){
   $('welcome').textContent=banker?'Banker view · '+customer.value:'Hello, '+customer.value
   $('question').placeholder=banker?'Ask about this customer…':'Ask about your account…'
   if(banker){
-    add(thread,'button','What should we do today?').onclick=()=>ask('What should we do today?')
+    const prompt='What should we do for '+customer.value.split(' ')[0]+' today?'
+    add(thread,'button',prompt).onclick=()=>ask(prompt)
     return
   }
   render(await api('greeting?customer='+encodeURIComponent(customer.value)))

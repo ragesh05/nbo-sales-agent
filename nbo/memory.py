@@ -32,7 +32,7 @@ async def recall_build(question):
 async def load_all(refresh=False):
     existing = {d.name: d.id for d in await cognee.datasets.list_datasets()}
     if refresh:
-        for name in FILES.keys() & existing.keys():
+        for name in (FILES.keys() | {"build_history"}) & existing.keys():
             await cognee.datasets.empty_dataset(existing.pop(name))
     retired = ("accounts", "transactions", "tickets", "channels", "offers",
                "purchases", "interactions", "catalog")

@@ -1,12 +1,12 @@
-## Aisha Khan
+## Emily Carter
 Salaried
 Owned: Voyager Travel Card
 
-## Omar Haddad
-SME merchant at Haddad Spice Traders
+## Mike Johnson
+SME merchant at Johnson's Coffee Roasters
 
-## Priya Raman
+## Jessica Miller
 Young professional
 
-## Mr. Venkat Rao
+## Robert Thompson
 Retiree

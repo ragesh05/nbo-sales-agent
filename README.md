@@ -33,10 +33,12 @@ Repo: https://entire.com/et/nbo-agent/nbo-sales-agent
 
 Start with a reset in **Bank console**. The profile selector simulates login.
 
-1. **0:00–1:10 · Aisha Khan** — “Can you waive the annual fee on my travel card?” No annual waiver is available yet. Open **Why this?** to see the remembered request. The overseas decline needs attention first and its fee is separate. In **Bank console**, choose **Simulate +1 month & launch campaign**. Restart the server or simply click **New chat** as Aisha. Before typing, look for good news about the annual waiver alongside decline support. Inspect the request and campaign evidence, then click **Accept**.
-2. **1:10–1:35 · Priya Raman** — “My salary arrives after my bill is due. Can you help with the late fee?” Look for a waiver and a move to the 25th. Check why car-loan promotions are blocked.
-3. **1:35–2:00 · Omar Haddad** — “My shop’s settlements keep arriving late. What can you do?” Look for next-day settlement through the relationship manager.
-4. **2:00–2:20 · Mr. Venkat Rao** — “My deposit matures soon. Can someone call me about a low-risk option?” Look for one banker call and a deposit renewal ladder.
+Emily Carter is a salaried Voyager Travel Card holder. Jessica Miller is a young professional. Mike Johnson runs Johnson's Coffee Roasters, an SME merchant. Robert Thompson is retired.
+
+1. **0:00–1:10 · Emily Carter** — “Can you waive the annual fee on my travel card?” No annual waiver is available yet. Open **Why this?** to see the remembered request. The overseas decline needs attention first and its fee is separate. In **Bank console**, choose **Simulate +1 month & launch campaign**. Restart the server or simply click **New chat** as Emily. Before typing, look for good news about the annual waiver alongside decline support. Inspect the request and campaign evidence, then click **Accept**.
+2. **1:10–1:35 · Jessica Miller** — “My salary arrives after my bill is due. Can you help with the late fee?” Look for a waiver and a move to the 25th. Check why car-loan promotions are blocked.
+3. **1:35–2:00 · Mike Johnson** — “My shop’s settlements keep arriving late. What can you do?” Look for next-day settlement through the relationship manager.
+4. **2:00–2:20 · Robert Thompson** — “My deposit matures soon. Can someone call me about a low-risk option?” Look for one banker call and a deposit renewal ladder.
 5. **2:20–3:00 · Behind the scenes** — Ask “How were you built?” and find the banking checkpoint above. Switch to **Banker view** and ask about the deposit again. Compare the draft phone script with the customer advice and inspect the shared evidence.
 
 ## Run locally
@@ -55,7 +57,7 @@ Use the configured virtual environment and Cognee and OpenAI credentials. If the
 ```sh
 curl -fsS http://localhost:8080/api/health
 curl -fsS http://localhost:8080/api/chat -H 'Content-Type: application/json' \
-  -d '{"account":"Aisha Khan","message":"How were you built?"}'
+  -d '{"account":"Emily Carter","message":"How were you built?"}'
 ```
 
-Expect `{"status":"ok"}` and a chat answer citing `01M9XT2Z1D8BDNCPW4RXPF127N` from `build_history`. After Aisha accepts, a fresh chat should skip the same campaign. Reset in **Bank console** to clear requests, campaigns, feedback, follow-ups and the simulated date while keeping build history.
+Expect `{"status":"ok"}` and a chat answer citing `01M9XT2Z1D8BDNCPW4RXPF127N` from `build_history`. After Emily accepts, a fresh chat should skip the same campaign. Reset in **Bank console** to clear requests, campaigns, feedback, follow-ups and the simulated date while keeping build history.

@@ -1,11 +1,11 @@
-## Aisha Khan
+## Emily Carter
 I called three times about last week's decline abroad and got an upgrade email and NPS survey instead.
 
-## Omar Haddad
+## Mike Johnson
 Two complaints about slow settlement. I need predictable cash flow.
 
-## Priya Raman
+## Jessica Miller
 I got a car-loan promo the day after a late fee.
 
-## Mr. Venkat Rao
+## Robert Thompson
 Please call just once before maturity.

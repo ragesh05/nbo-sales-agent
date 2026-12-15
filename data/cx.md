@@ -1,11 +1,11 @@
-## Aisha Khan
+## Emily Carter
 Poor experience with NPS survey and upgrade during decline.
 
-## Omar Haddad
+## Mike Johnson
 Churn risk from settlement delays.
 
-## Priya Raman
+## Jessica Miller
 Poorly timed car-loan promo.
 
-## Mr. Venkat Rao
+## Robert Thompson
 Avoid multiple contacts. Prefers phone and low risk.
