@@ -391,7 +391,7 @@ async def recommend(account, message, chat_history, banker=False):
                                    history=[turn for turn in chat_history if turn.get("card") not in rejected],
                                    message=message, banker=banker)
     if not banker and not confirmed_raise and state.intent in ("greeting", "offers"):
-        return await customer_offer(account, hits)
+        return await customer_offer(account, hits, greeting=state.intent == "greeting")
     if not banker and re.search(r"would you like a banker to review|Campaign [A-Z-]+|send an apology|pause .*promotion|pause upgrade|launched today|I will ensure", state.answer, re.I):
         state.answer = "How can I help with your account?"
     experiences, log = guard(state, snippets, events, today)
@@ -501,12 +501,22 @@ def campaign_card(text, citations, service=False, subject=""):
                 staff_actions="Apply on confirmation", channel="In-app", timing="Now", citations=citations)
 
 
+ACCEPTANCE = {
+    "No-FX-fee travel card": "Your no-FX Voyager card application has started. You’ll get a confirmation email in a few minutes.",
+    "Annual fee waiver on your Voyager Travel Card": "Your $95 Voyager annual fee waiver will apply to your next statement.",
+    "Payday alignment": "Your due date is moving to the 25th. You’ll see the late fee reversal on your next statement.",
+    "Savings plan": "A banker will help you set up your savings plan in the app.",
+    "Settlement support": "Your relationship manager will contact you by phone about faster next-day settlement and a small working-capital loan.",
+    "Deposit renewal": "Your banker will call you once, one week before your deposit matures.",
+}
+
+
 async def greeting(account):
     records = await memory.recall_context(account, "Previous requests and service needs")
-    return await customer_offer(account, records)
+    return await customer_offer(account, records, greeting=True)
 
 
-async def customer_offer(account, records):
+async def customer_offer(account, records, *, greeting=False):
     result = dict(answer="How can I help you today?", experiences=[], memory=[], guard_log=[])
     requests = [h for h in records if h["dataset"] == "customer_requests"]
     hits = [h for h in records if h["dataset"] != "campaigns"]
@@ -518,7 +528,10 @@ async def customer_offer(account, records):
     sources = [{**h, "id": f"S{i}"} for i, h in enumerate(hits, 1)]
     state = Assessment(answer="", signals=[], open_issue=False, financial_stress=False, eligible_titles=[])
     cards, log = guard(state, sources, events, memory.today())
-    prefix = ""
+    accepted = dict.fromkeys(e.title for e in events if e.reported and e.outcome == "accepted"
+                             and e.title != "Overseas decline")
+    summary = " ".join(ACCEPTANCE.get(title, f"You accepted {title}.") for title in accepted)
+    prefix = f"You’re all set! {summary} " if summary else ""
     issues = [line for h in hits if h["dataset"] in ("billing", "care")
               for line in h["text"].splitlines() if line.startswith("OPEN ")]
     decline = cards and cards[0]["title"] == "Overseas decline"
@@ -531,9 +544,11 @@ async def customer_offer(account, records):
         await memory.remember_feedback(account, "Overseas decline", "serve", "accepted", "resolved inline")
         events.append(Event(date=memory.today(), title="Overseas decline", type="serve",
                             outcome="accepted", reason="resolved inline", reported=True))
-        prefix = "Sorry about that - your card's unblocked and the fee refunded. "
         cards, log = guard(state, sources, events, memory.today())
         log.insert(0, "Overseas decline resolved before checking offers")
+    if decline or (greeting and issues and care_field(hits, "Need") == "Overseas decline"
+                   and resolved(events, hits)):
+        prefix = "Sorry about that - your card's unblocked and the fee refunded. " + prefix
     if cards and cards[0]["timing"] == "Later":
         cards[0]["timing"] = "Now"
     intro = {
@@ -542,8 +557,8 @@ async def customer_offer(account, records):
         "Settlement support": "You’ve reported two settlement delays. Your relationship manager can help with cash flow.",
     }
     answer = (intro.get(cards[0]["title"], care_field(hits, "Greeting")) if cards
-              else "I don’t have a new offer for you right now.")
-    result.update(memory=sources, experiences=cards, guard_log=log, answer=prefix + answer,
+              else "" if summary else "I don’t have a new offer for you right now.")
+    result.update(memory=sources, experiences=cards, guard_log=log, answer=(prefix + answer).strip(),
                   memory_notes=[f"{e.title} · {e.outcome}" for e in events if e.reported and e.outcome == "accepted"])
     if not campaign_allowed(hits, [], "", True):
         return result
@@ -570,7 +585,7 @@ async def customer_offer(account, records):
         live_id = f"S{len(sources)+1}"
         sources.append(dict(live, id=live_id))
         citations.insert(1, live_id)
-        result.update(answer=prefix + answer, experiences=[campaign_card(text, citations)])
+        result.update(answer=(prefix + answer).strip(), experiences=[campaign_card(text, citations)])
         return result
     for request in requests:
         query = request["text"].partition("requested: ")[2]

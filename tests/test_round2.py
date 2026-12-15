@@ -188,3 +188,32 @@ class RoundTwo(IsolatedAsyncioTestCase):
         self.assertFalse(reply["experiences"])
         self.assertFalse(memory._snapshot["feedback"])
         self.assertNotIn("refunded", reply["answer"])
+
+    async def test_acceptance_summary_and_next_offer(self):
+        name = "Jessica Miller"
+        payday, = (await agent.greeting(name))["experiences"]
+        saved = await self.decide(name, payday)
+        self.assertIn("next statement", saved["message"])
+        pending = await agent.recommend(name, "Any offers?", [])
+        self.assertIn("25th", pending["answer"])
+        savings, = pending["experiences"]
+        self.assertIn("banker", (await self.decide(name, savings))["message"])
+        for reply in (await agent.greeting(name), await agent.recommend(name, "Any offers?", [])):
+            self.assertFalse(reply["experiences"])
+            for phrase in ("all set", "25th", "savings plan"):
+                self.assertIn(phrase, reply["answer"])
+
+    async def test_repeatable_decline_greeting_after_reset(self):
+        name = "Emily Carter"
+        first = await agent.greeting(name)
+        self.assertEqual(first["answer"], (await agent.greeting(name))["answer"])
+        saved = await self.decide(name, first["experiences"][0])
+        self.assertIn("confirmation email", saved["message"])
+        self.assertNotIn("approved", saved["message"])
+        self.assertIn("all set", (await agent.recommend(name, "Any offers?", []))["answer"])
+        await memory.remember_followup(name, "Test", memory.today())
+        with patch.object(memory, "CLOCK", memory.OUTBOX / "clock.test"), \
+                patch.object(memory.cognee.datasets, "list_datasets", AsyncMock(return_value=[])):
+            await memory.reset()
+        self.assertFalse(any(memory._snapshot[k] for k in memory.DYNAMIC))
+        self.assertEqual(first["answer"], (await agent.greeting(name))["answer"])

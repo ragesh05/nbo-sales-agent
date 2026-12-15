@@ -128,7 +128,7 @@ async def response_graph(request_id: str):
 async def feedback(body: Feedback):
     if body.account not in await accounts():
         raise HTTPException(404, "Please select a customer from the list.")
-    message = agent.ACKNOWLEDGEMENT if body.outcome == "rejected" else "Thanks, I’ve recorded your interest. Ask me here for help with the next steps."
+    message = agent.ACKNOWLEDGEMENT if body.outcome == "rejected" else f"You accepted {body.title}."
     if body.outcome == "accepted" and body.title == "Deposit renewal":
         records = await memory.recall_context(body.account, "Deposit maturity", datasets=["billing"])
         maturity = next((re.search(r"deposit matures in (\d+) days", h["text"]) for h in records), None)
@@ -136,7 +136,7 @@ async def feedback(body: Feedback):
             raise HTTPException(409, "Please check the maturity date with your banker.")
         due = memory.today() + timedelta(days=max(0, int(maturity[1]) - 7))
         await memory.remember_followup(body.account, "Deposit renewal call-back", due)
-        message = f"Your banker call-back is scheduled for {due}."
+        message = agent.ACCEPTANCE[body.title] + f" Your call is scheduled for {due}."
     elif body.outcome == "accepted":
         hits = await memory.recall_context(body.account, body.title)
         campaign = next((h["text"] for h in hits if h["dataset"] == "campaigns"
@@ -161,6 +161,8 @@ async def feedback(body: Feedback):
             raise HTTPException(409, "I couldn’t verify this service request.")
         elif body.title == agent.care_field(hits, "Need"):
             message = agent.care_field(hits, "After acceptance", agent.care_field(hits, "Resolution", message))
+    if body.outcome == "accepted" and body.title != "Deposit renewal":
+        message = agent.ACCEPTANCE.get(body.title, message)
     await memory.remember_feedback(**body.model_dump())
     graph.feedback(body)
     return {"saved": True, "message": message}

@@ -286,6 +286,7 @@ async def reset():
 
 @serialized
 async def _clear():
+    _profiles.clear()
     if _snapshot is not None:
         for name in DYNAMIC:
             _snapshot[name].clear()

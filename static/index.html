@@ -169,7 +169,7 @@ select{appearance:none;width:100%;background:#f5f7f6 url("data:image/svg+xml,%3C
 .src{border:1px solid var(--line);border-radius:14px;padding:11px 14px;background:#fff}
 .src.cited{border-color:#b9dccf;box-shadow:inset 3px 0 0 var(--brand)}
 .src header{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
-.ds{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.ds{font-size:11px;letter-spacing:.06em;color:var(--muted);font-weight:700}
 .src.cited .ds{color:var(--brand)}
 .cite{color:var(--brand)}.cite svg{width:14px;height:14px}
 .src p{font-size:13px;line-height:1.5}
@@ -540,21 +540,51 @@ function render(r){
       reply.querySelector('button').onclick=()=>showEvidence(r)
     }
 }
-function evidenceText(text){
-  const labels={
-    'Customer name':'Shown to customer as',
-    'Customer offer':'Offer text',
-    'Approval':'After acceptance',
-    'Eligibility':'Eligibility',
-    'Requires ownership':'Requires'
+const evidenceLabels={
+  chat_complaint_logs:'Past complaint',account_transaction_notes:'Account note',
+  spending:'Spending pattern',playbook:'Bank playbook',billing:'Billing',
+  marketing:'Marketing',cx:'Customer experience',care:'Care',customers:'Profile',
+  customer_requests:'Your request',campaigns:'Campaign',feedback:'Your feedback',followups:'Follow-up'
+}
+const evidenceSentences={
+  'Salaried':'You receive a salary.',
+  "SME merchant at Johnson's Coffee Roasters":"You run a small business at Johnson's Coffee Roasters.",
+  'Young professional':'Your profile lists you as a young professional.',
+  'Retiree':'You’re retired.',
+  'Travel spend rising.':'Your travel spending has increased.',
+  'Conservative deposit saver.':'You prefer low-risk deposits.',
+  'Salary moved from 1st to 25th.':'Your payday moved from the 1st to the 25th.',
+  'low cash balance, terminal volume down three consecutive months.':'Your cash balance is low and terminal volume has fallen for three months.',
+  'Annual fee $95 due next month.':'Your $95 annual fee is due next month.',
+  'late fee charged after payday changed.':'You were charged a late fee after your payday changed.',
+  'overseas card decline last week, three calls.':'You called three times about a card payment declined abroad last week.',
+  'Two settlement complaints.':'You reported two settlement delays.',
+  'Two complaints about slow settlement.':'You reported slow settlement twice.',
+  'Needs payment schedule correction.':'Your payment schedule needs updating.',
+  'Coordinate a single call.':'You asked for just one call.',
+  'Upgrade email last week.':'You received an upgrade email last week.',
+  'Relationship manager only.':'You prefer to hear only from your relationship manager.',
+  'Phone service only.':'You prefer service by phone.',
+  'Car-loan promotion the day after late fee.':'You received a car loan promotion the day after a late fee.',
+  'Poor experience with NPS survey and upgrade during decline.':'You received a survey and an upgrade offer while dealing with a declined payment.',
+  'Churn risk from settlement delays.':'Settlement delays have affected your experience with the bank.',
+  'Poorly timed car-loan promo.':'You received a car loan promotion at a bad time.',
+  'Avoid multiple contacts.':'You prefer a single call.'
+}
+function evidenceText(hit){
+  if(hit.dataset==='playbook')return ''
+  for(let line of hit.text.split(/\r?\n/)){
+    line=line.replace(/\*\*|\bS\d+\b|[\w.-]+\.md\b/gi,'').trim().replace(/^[-*•]\s+/,'')
+    if(!line || /^#|\||^(?:source|account|recorded|need|greeting|draft|consent|type|requires ownership|later|opt-out|approval|eligibility|after acceptance|resolution|customer name):|^Campaign .* launched /i.test(line))continue
+    line=line.replace(/^(?:customer offer|offer text|stress|owned):\s*|^OPEN /i,'')
+      .replace(/^(Business checking|Checking) balance as of ([\d-]+): /i,(_,kind,date)=>'Your '+kind.toLowerCase()+' balance on '+date+' was ')
+      .replace(/^On .*?, requested: /,'')
+      .replace(/^On .*?, the outcome for \w+: (.+) was (accepted|rejected) because .*/, 'You $2 the $1 offer.')
+    const sentence=line.split(/(?<=[.!?])\s/)[0].trim()
+    if(Object.hasOwn(evidenceSentences,sentence))return evidenceSentences[sentence]
+    if(sentence)return sentence.charAt(0).toUpperCase()+sentence.slice(1)+(/[.!?]$/.test(sentence)?'':'.')
   }
-  return text.split(/\r?\n/).flatMap(line=>{
-    const field=line.match(/^\s*([^:]+):\s*(.*)$/)
-    if(!field)return [line]
-    const [,key,value]=field
-    if(key==='Type'||key==='Recorded')return []
-    return [Object.hasOwn(labels,key) ? labels[key]+': '+value : line]
-  }).join('\n')
+  return ''
 }
 function showEvidence(r){
     sheet('why')
@@ -565,9 +595,11 @@ function showEvidence(r){
     const ids=r.experiences[0]?.citations||[]
     const priority=hit=>ids.includes(hit.id)?ids.indexOf(hit.id):ids.length
     for(const hit of [...r.memory].sort((a,b)=>priority(a)-priority(b))){
+      const sentence=evidenceText(hit)
+      if(!sentence)continue
       const src=add(evidence,'article','',ids.includes(hit.id)?'src cited':'src')
-      add(src,'header',hit.dataset+' · '+hit.id+(ids.includes(hit.id)?' ✓':''),'ds')
-      add(src,'p',evidenceText(hit.text))
+      add(src,'header',evidenceLabels[hit.dataset]||'Account history','ds')
+      add(src,'p',sentence)
     }
     if(r.guard_log.length)add(evidence,'h2','Decision log')
     for(const line of r.guard_log)add(evidence,'div',line,'src')
