@@ -1,0 +1,5 @@
+cognee==1.6.13
+fastapi
+uvicorn[standard]
+python-dotenv
+openai
