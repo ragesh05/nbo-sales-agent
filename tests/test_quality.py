@@ -91,6 +91,7 @@ class QualityTests(IsolatedAsyncioTestCase):
             record.assert_not_awaited()
             card, = report["experiences"]
             self.assertEqual(card["type"], "serve")
+            self.assertEqual(card["status"], "resolved")
             for word in ("unblock", "refund"):
                 self.assertIn(word, card["customer_message"].lower())
             self.assertEqual(report["answer"], "Sorry about that - your card is unblocked and the decline fee is being refunded.")

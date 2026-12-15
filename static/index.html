@@ -467,7 +467,9 @@ function card(item,response){
   const buttons=add(body,'footer','','actions')
   body.insertAdjacentHTML('beforeend',`<button class="why-cta" data-act="why"><span class="wc-ic">${ic.layers}</span><span class="wc-txt"><b>Why this?</b><small>See what we remembered</small></span><span class="wc-chev">${ic.chev}</span></button>`)
   body.querySelector('.why-cta').onclick=()=>showEvidence(response)
-  for(const [label,outcome] of [['Accept','accepted'],['Not interested','rejected']]){
+  const resolved=item.status==='resolved'
+  const actions=resolved ? [['Got it','accepted']] : [['Accept','accepted'],['Not interested','rejected']]
+  for(const [label,outcome] of actions){
     const button=add(buttons,'button',label,outcome==='accepted'?'btn primary':'btn ghost')
     let input
     button.onclick=()=>{
@@ -482,15 +484,18 @@ function card(item,response){
         input.focus()
         return
       }
-      const reason=outcome==='accepted'?'I am interested':input.value.trim() || 'Not interested'
+      const reason=resolved?'acknowledged':outcome==='accepted'?'I am interested':input.value.trim() || 'Not interested'
       run(async()=>{
         const saved=await api('feedback',{request_id:response.request_id,account:customer.value,title:item.title,type:item.type,outcome,reason})
         for(const previous of thread.querySelectorAll('article')){
           if(previous.dataset.title===item.title && previous!==box)previous.remove()
         }
         buttons.className='saved'
-        buttons.innerHTML=ic.check
-        buttons.append(saved.message)
+        if(resolved)buttons.textContent='Resolved ✓'
+        else{
+          buttons.innerHTML=ic.check
+          buttons.append(saved.message)
+        }
       })
     }
   }
@@ -511,6 +516,22 @@ function render(r){
       reply.querySelector('button').onclick=()=>showEvidence(r)
     }
 }
+function evidenceText(text){
+  const labels={
+    'Customer name':'Shown to customer as',
+    'Customer offer':'Offer text',
+    'Approval':'After acceptance',
+    'Eligibility':'Eligibility',
+    'Requires ownership':'Requires'
+  }
+  return text.split(/\r?\n/).flatMap(line=>{
+    const field=line.match(/^\s*([^:]+):\s*(.*)$/)
+    if(!field)return [line]
+    const [,key,value]=field
+    if(key==='Type'||key==='Recorded')return []
+    return [Object.hasOwn(labels,key) ? labels[key]+': '+value : line]
+  }).join('\n')
+}
 function showEvidence(r){
     sheet('why')
     if(!r)return
@@ -521,7 +542,7 @@ function showEvidence(r){
     for(const hit of r.memory){
       const src=add(evidence,'article','',ids.includes(hit.id)?'src cited':'src')
       add(src,'header',hit.dataset+' · '+hit.id+(ids.includes(hit.id)?' ✓':''),'ds')
-      add(src,'p',hit.text)
+      add(src,'p',evidenceText(hit.text))
     }
     if(r.guard_log.length)add(evidence,'h2','Decision log')
     for(const line of r.guard_log)add(evidence,'div',line,'src')

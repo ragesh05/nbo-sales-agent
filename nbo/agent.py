@@ -202,9 +202,12 @@ def guard(state, snippets, events, today):
             if key == "settlement support":
                 customer_message = ("Would you like your relationship manager to discuss faster next-day "
                                     "settlement and a small working-capital loan with you?")
-            cards.append(dict(type=kind, title=title, action=customer_message, channel=channel,
-                              staff_actions=action, customer_message=customer_message,
-                              timing=timing, components=components, citations=citations))
+            card = dict(type=kind, title=title, action=customer_message, channel=channel,
+                        staff_actions=action, customer_message=customer_message,
+                        timing=timing, components=components, citations=citations)
+            if kind == "serve" and key == "overseas decline":
+                card["status"] = "resolved"
+            cards.append(card)
             continue
         log.append(f"{title} blocked · {reason}")
     if not issue and not stress:
