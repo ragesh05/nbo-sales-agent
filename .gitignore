@@ -15,3 +15,5 @@ node_modules/
 screens-private/
 data_runtime/followups.jsonl
 data_runtime/clock.json
+
+data_runtime/outbox/

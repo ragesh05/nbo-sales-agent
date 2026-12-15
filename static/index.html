@@ -259,10 +259,26 @@ body.why-open .why-cta{border-color:var(--brand);background:linear-gradient(135d
           <aside class="why sheet-why" id="why"><div class="grab"></div><div class="why-head"><div><b>Why this?</b><span>memory used</span></div><button class="icon-btn" id="whyClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="why-body" id="evidence"></div></aside>
         </div></div></div>
     <dialog class="console" id="drawer"><div class="dlg-head"><div><span class="eyebrow">Bank staff</span><h2>Bank console</h2></div><button class="icon-btn" id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <button class="btn ghost wide" id="graphOpen">Graph</button>
       <div class="console-body" id="campaigns"></div>
       <button class="btn primary wide" id="launch"><svg viewBox="0 0 24 24"><path d="M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg><span>Simulate +1 month &amp; launch campaign</span></button>
       <button class="btn ghost wide" id="clear">Reset demo</button>
       <p class="progress" id="progress"></p></dialog>
+<style>
+#graphPanel{width:min(1100px,96vw);max-height:92dvh;padding:18px;overflow:auto}
+#graphPanel::backdrop{background:#08282066}
+#recent{display:flex;gap:8px;overflow:auto;padding:4px 2px 12px}
+#recent button{flex:0 0 230px;min-width:0;text-align:left;padding:12px;border:1px solid var(--line);border-radius:14px;background:white;color:var(--ink);font:inherit;font-size:13px}
+#recent [aria-pressed=true]{background:#e4f7ef;border-color:#11785e}
+#recent span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-top:5px}
+#diagram svg{width:100%;height:auto;display:block;stroke:none;stroke-width:1.5}
+#diagram pre{white-space:pre-wrap;font:13px/1.6 var(--f);color:var(--muted)}
+</style>
+<dialog id="graphPanel" class="console" aria-label="Response graph">
+  <div class="dlg-head"><div><span class="eyebrow">Bank staff</span><h2>Response graph</h2></div>
+  <button class="btn ghost" id="graphClose">Close</button></div>
+  <div id="recent"></div><div id="diagram"></div>
+</dialog>
 <script>
   const ic = {
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -300,6 +316,90 @@ for(const id of ['sideClose','whyClose','sheetScrim'])$(id).onclick=()=>sheet()
 document.onkeydown=e=>{if(e.key==='Escape')sheet()}
 $('side').onclick=e=>{if(e.target.closest('#fresh,#personal,#staff,#bank'))sheet()}
 let historyItems=[], banker=false
+$('graphClose').onclick=()=>$('graphPanel').close()
+$('graphOpen').onclick=async()=>{
+  const list=$('recent'), box=$('diagram')
+  list.replaceChildren()
+  box.textContent='Loading responses…'
+  $('graphPanel').showModal()
+  try{
+    const rows=await api('responses')
+    if(!rows.length)box.textContent='No recent responses'
+    for(const row of rows){
+      const button=add(list,'button')
+      const time=new Date(row.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
+      add(button,'b',(row.customer||'All customers')+' · '+time)
+      add(button,'span',row.view+' · '+(row.message||'Greeting'))
+      button.onclick=async()=>{
+        for(const b of list.children)b.setAttribute('aria-pressed',b===button)
+        box.textContent='Loading graph…'
+        try{
+          const graph=await api('responses/'+row.id)
+          if(button.matches('[aria-pressed=true]'))drawGraph(box,graph)
+        }catch(error){box.textContent=error.message}
+      }
+    }
+    list.firstChild?.click()
+  }catch(error){box.textContent=error.message}
+}
+function drawGraph(box,{nodes,edges}){
+  box.replaceChildren()
+  const mobile=box.clientWidth<760, memories=nodes.filter(n=>n.kind==='memory')
+  const width=mobile?330:1040, height=mobile?290+memories.length*86:Math.max(180,memories.length*84)
+  function svg(tag,attrs,text,parent=box){
+    const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+    for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
+    if(text)el.textContent=text
+    parent.append(el)
+    return el
+  }
+  const canvas=svg('svg',{viewBox:'0 0 '+width+' '+height,'text-anchor':'middle','font-size':13})
+  const colors={customer:'#095942',memory:'#285b92',decision:'#895117',experience:'#67449a'}
+  const coords={}
+  for(const n of nodes){
+    const i=memories.indexOf(n)
+    const positions=mobile?
+      {customer:[165,36],memory:[165,135+i*86],decision:[165,height-145],experience:[165,height-36]}:
+      {customer:[85,height/2],memory:[390,42+i*84],decision:[700,height/2],experience:[945,height/2]}
+    const [x,y]=positions[n.kind]
+    coords[n.id]={x,y,w:mobile?212:i>=0?216:n.kind==='customer'?166:184}
+  }
+  const lines=svg('g',{},'',canvas)
+  for(const e of edges){
+    const a=coords[e.from], b=coords[e.to]
+    const left=e.label==='remembered', right=e.to==='decision' && memories.length
+    let path,x,y
+    if(mobile && (left||right)){
+      const rail=left?14:316
+      path='M'+(a.x+(left?-106:106))+' '+a.y+' H'+rail+' V'+b.y+' H'+(b.x+(left?-106:106))
+      x=left?58:270
+      y=(left?b.y:a.y)-42
+    }else if(mobile){
+      path='M165 '+(a.y+30)+' V'+(b.y-30)
+      x=165;y=(a.y+b.y)/2
+    }else{
+      const start=a.x+a.w/2,end=b.x-b.w/2
+      x=(start+end)/2;y=left?b.y:a.y
+      path='M'+start+' '+a.y+' H'+x+' V'+b.y+' H'+end
+    }
+    svg('path',{d:path,stroke:'#a1b6ae',fill:'none'},'',lines)
+    svg('text',{x,y:y+4,fill:'#40594f','font-size':11,stroke:'white','stroke-width':5,'paint-order':'stroke'},e.label,canvas)
+  }
+  for(const n of nodes){
+    const {x,y,w}=coords[n.id],color=colors[n.kind]
+    const group=svg('g',{},'',canvas)
+    svg('title',{},n.label,group)
+    svg('rect',{x:x-w/2,y:y-30,width:w,height:60,rx:13,fill:color,'fill-opacity':.09},'',group)
+    const badge=n.dataset||n.kind
+    const bw=Math.min(w-8,badge.length*7.5+18)
+    svg('rect',{x:x-bw/2,y:y-23,width:bw,height:20,rx:10,fill:color},'',group)
+    svg('text',{x,y:y-9,fill:'white','font-size':12},badge,group)
+    const label=svg('text',{x,y:y+17,fill:color},n.label.split('\n')[0].replace(/^Source: \S+\s*/i,'').replace('## '+nodes[0].label+' ',''),group)
+    while(label.getComputedTextLength()>w-16 && label.textContent.length>2)
+      label.textContent=label.textContent.slice(0,-2)+'…'
+  }
+  add(box,'pre',nodes.slice(-2).map(n=>n.label).join('\n\n'))
+}
 function add(parent,tag,text='',cls=''){
   const node=document.createElement(tag)
   node.textContent=text
@@ -383,7 +483,7 @@ function card(item,response){
       }
       const reason=outcome==='accepted'?'I am interested':input.value.trim() || 'Not interested'
       run(async()=>{
-        const saved=await api('feedback',{account:customer.value,title:item.title,type:item.type,outcome,reason})
+        const saved=await api('feedback',{request_id:response.request_id,account:customer.value,title:item.title,type:item.type,outcome,reason})
         for(const previous of thread.querySelectorAll('article')){
           if(previous.dataset.title===item.title && previous!==box)previous.remove()
         }

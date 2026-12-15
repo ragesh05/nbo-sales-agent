@@ -10,24 +10,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 
-from nbo import agent, memory
+from nbo import agent, graph, memory
 
 log = logging.getLogger("uvicorn.error")
 
 
-async def recall(dataset, query):
-    cognee = memory.cognee
-    if dataset not in {d.name for d in await cognee.datasets.list_datasets()}:
-        return []
-    return await memory.recall(query, datasets=[dataset], query_type=cognee.SearchType.CHUNKS,
-                               auto_route=False, scope="graph")
-
-
 async def accounts():
-    if app.state.names is None:
-        hits = await recall("customers", "Customer accounts and profiles")
+    if not app.state.names:
+        hits = await memory.recall_context("", "Customer accounts and profiles", datasets=["customers"])
         app.state.names = sorted({name.strip() for hit in hits
-                                  for name in re.findall(r"^## (.+)$", hit.text, re.M)})
+                                  for name in re.findall(r"^## (.+)$", hit["text"], re.M)})
     return app.state.names
 
 
@@ -35,12 +27,14 @@ async def accounts():
 async def lifespan(app):
     app.state.names = None
     try:
-        names = await asyncio.wait_for(accounts(), 45)
-        if names:
-            await memory.recall_context(names[0], "Service needs", datasets=memory.FILES)
+        await memory.warm()
+        await accounts()
     except Exception as exc:
         log.warning("Account recall failed (%s), will retry on request", type(exc).__name__)
-    yield
+    try:
+        yield
+    finally:
+        await memory.drain()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -93,6 +87,7 @@ class Chat(Record):
 
 
 class Feedback(Record):
+    request_id: str | None = Field(None, exclude=True)
     title: str
     type: Literal["sell", "serve", "retain", "educate"]
     outcome: Literal["accepted", "rejected"]
@@ -108,14 +103,29 @@ class Followup(Record):
 async def chat(body: Chat):
     if body.account and body.account not in await accounts():
         raise HTTPException(404, "I couldn’t find that customer. Please select one from the list.")
-    return await agent.recommend(body.account, body.message, body.history, body.banker)
+    result = await agent.recommend(body.account, body.message, body.history, body.banker)
+    return graph.record(result, body.account, "banker" if body.banker else "customer", body.message)
+
+
+@app.get("/api/responses")
+async def responses():
+    return [{k: row[k] for k in ("id", "time", "customer", "view", "message", "outcome")}
+            for row in graph.recent]
+
+
+@app.get("/api/responses/{request_id}")
+async def response_graph(request_id: str):
+    for row in graph.recent:
+        if row["id"] == request_id:
+            return graph.build_graph(row)
+    raise HTTPException(404, "Response no longer available")
 
 
 @app.post("/api/feedback")
 async def feedback(body: Feedback):
     if body.account not in await accounts():
         raise HTTPException(404, "Please select a customer from the list.")
-    message = "Thanks, I’ve saved your preference."
+    message = agent.ACKNOWLEDGEMENT if body.outcome == "rejected" else "Thanks, I’ve saved your preference."
     if body.outcome == "accepted" and body.title == "Deposit renewal":
         records = await memory.recall_context(body.account, "Deposit maturity", datasets=["billing"])
         maturity = next((re.search(r"deposit matures in (\d+) days", h["text"]) for h in records), None)
@@ -129,14 +139,25 @@ async def feedback(body: Feedback):
         campaign = next((h["text"] for h in hits if h["dataset"] == "campaigns"
                          and agent.field(h["text"], "Customer name") == body.title), None)
         if campaign:
+            body.type = agent.field(campaign, "Type")
             required = agent.field(campaign, "Requires ownership")
             owned = [agent.field(h["text"], "Owned") for h in hits if h["dataset"] == "customers"]
             service = agent.field(campaign, "Type") == "serve"
             if (required and required not in owned) or not agent.campaign_allowed(
                     hits, agent.decisions(hits), body.title, service):
-                raise HTTPException(409, "I couldn’t verify this offer. Please ask a banker to review it.")
-            message = body.title + " is now applied."
+                raise HTTPException(409, "I couldn’t verify this offer. Please check the offer details.")
+            message = agent.approval(hits)
+            body.reason = "resolved · approved - applies on next statement"
+        elif body.title == agent.care_field(hits, "Need") and body.type == "serve" and any(
+                h["dataset"] == "playbook" and f"serve | {body.title} |" in h["text"] for h in hits):
+            body.reason = "resolved"
+            message = agent.care_field(hits, "Resolution", agent.care_field(hits, "Customer offer"))
+            if message.endswith("?"):
+                message = "Thanks, your issue has been resolved."
+        elif body.type == "serve":
+            raise HTTPException(409, "I couldn’t verify this service request.")
     await memory.remember_feedback(**body.model_dump())
+    graph.feedback(body)
     return {"saved": True, "message": message}
 
 
@@ -149,8 +170,8 @@ async def followup(body: Followup):
 @app.get("/api/followups")
 async def followups(account: str):
     rows = {}
-    for hit in await recall("followups", account + " scheduled follow-ups"):
-        name, _, body = hit.text.strip().partition("\n")
+    for hit in await memory.recall_context(account, "scheduled follow-ups", datasets=["followups"]):
+        name, _, body = hit["text"].strip().partition("\n")
         if name.casefold() == f"account: {account}".casefold():
             match = re.search(r"scheduled for (\d{4}-\d\d-\d\d): (.*)", body, re.S)
             if match:
@@ -162,12 +183,15 @@ async def followups(account: str):
 async def greeting(customer: str):
     if customer not in await accounts():
         raise HTTPException(404, "Unknown customer")
-    return await agent.greeting(customer)
+    return graph.record(await agent.greeting(customer), customer, "greeting")
 
 
 @app.get("/api/campaigns")
 async def campaigns():
-    return dict(today=memory.today(), campaigns=await memory.campaigns("All live campaigns"))
+    return dict(today=memory.today(), campaigns=[
+        dict(title=agent.field(c, "Customer name"), summary=agent.field(c, "Customer offer"),
+             eligibility=agent.field(c, "Eligibility"))
+        for c in await memory.campaigns("All live campaigns")])
 
 
 @app.post("/api/launch")
@@ -179,4 +203,5 @@ async def launch():
 @app.post("/api/reset")
 async def reset():
     await memory.reset()
+    graph.recent.clear()
     return {"today": memory.today()}

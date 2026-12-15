@@ -114,7 +114,7 @@ class GreetingTests(IsolatedAsyncioTestCase):
         hits = [dict(dataset=k, text=_account_excerpt(k, (DATA / path).read_text(), account))
                 for k, path in FILES.items()]
         campaign = "Campaign TEST launched 2027-01-14: Fee relief"
-        match = agent.Match(fulfilled=True, service=True, subject="waiving your fee")
+        match = agent.Match(fulfilled=True, service=True, subject="You asked about waiving your fee")
         with patch.object(agent.memory, "recall_context", AsyncMock(side_effect=[[request], hits, [request], hits])), \
              patch.object(agent.memory, "campaigns", AsyncMock(return_value=[campaign])) as search, \
              patch.object(agent.memory, "today", return_value=date(2027, 1, 14)), \
@@ -124,6 +124,7 @@ class GreetingTests(IsolatedAsyncioTestCase):
             search.assert_awaited_once_with(question)
             self.assertLess(result["answer"].index("unblock"), result["answer"].index("Good news"))
             self.assertIn("last month", result["answer"])
+            self.assertEqual(result["answer"].lower().count("you asked about"), 1)
             self.assertEqual(result["experiences"][0]["citations"], ["S1", "S2"])
             self.assertEqual([h["dataset"] for h in result["memory"][:2]], ["customer_requests", "campaigns"])
             hits.append(dict(dataset="feedback", text=f"Account: {account}\nOn 2027-01-14, the outcome for serve: Campaign TEST was accepted because yes."))

@@ -22,7 +22,7 @@ FILES = {
 }
 
 
-DATASETS = {**FILES, "customer_requests": None, "campaigns": None, "feedback": None, "followups": None, "build_history": "checkpoint_*.md"}
+DATASETS = {**FILES, "customer_requests": None, "campaigns": None, "feedback": None, "life_events": None, "followups": None, "build_history": "checkpoint_*.md"}
 
 
 async def recall_build(question):
@@ -69,7 +69,7 @@ def _account_excerpt(dataset, text, account):
                     return (header + section).strip()
             return ""
         return ""
-    if dataset in ("feedback", "followups", "customer_requests"):
+    if dataset in ("feedback", "life_events", "followups", "customer_requests"):
         return text if text.split("\n", 1)[0].casefold() == f"account: {key}" else ""
     if dataset not in ("playbook", "campaigns"):
         return ""
@@ -93,15 +93,12 @@ async def recall(*args, **kwargs):
         try:
             return await asyncio.wait_for(cognee.recall(*args, **kwargs), 12)
         except NoDataError:
-            # A dataset can be visible before its first chunk has been indexed.
+            return []
+        except Exception as exc:
             if attempt:
-                raise
-            async with _write_lock:
-                await asyncio.sleep(.1)
-        except (RuntimeError, TimeoutError, ConnectionError):
-            if attempt:
-                raise
-            await asyncio.sleep(.25)
+                log.warning("Recall unavailable (%s)", type(exc).__name__)
+                return []
+            await asyncio.sleep(.15)
 
 
 log = logging.getLogger("uvicorn.error")
@@ -109,12 +106,15 @@ log = logging.getLogger("uvicorn.error")
 
 async def recall_context(account: str, question: str, *, datasets=None) -> list[dict[str, str]]:
     start = monotonic()
-    available = {d.name for d in await cognee.datasets.list_datasets()}
+    available = (_snapshot.keys() | FILES.keys()) if _snapshot is not None else {
+        d.name for d in await cognee.datasets.list_datasets()}
     names = [d for d in (DATASETS if datasets is None else datasets)
              if d != "build_history" and d in available]
     query = f"{account} {question}".strip()
 
     async def fetch(dataset):
+        if _snapshot is not None and dataset in _snapshot:
+            return list(_snapshot[dataset])
         static = account and dataset in FILES and dataset != "playbook"
         key = (account.casefold(), dataset)
         if static and key in _profiles and monotonic() < _profiles[key][0]:
@@ -149,18 +149,82 @@ async def recall_context(account: str, question: str, *, datasets=None) -> list[
             if account:
                 text = _account_excerpt(dataset, text, account)
             if text:
-                snippets.append({"dataset": dataset, "text": text})
+                snippets.append({"dataset": "spending" if dataset == "life_events" else dataset, "text": text})
     return snippets
 
 
 async def _record(dataset, account, message):
     # Keep repeated demo requests distinct in Cognee's content-addressed index after reset.
-    stamp = f"Recorded: {datetime.now(timezone.utc).isoformat()}\n" if dataset == "customer_requests" else ""
+    stamp = f"Recorded: {datetime.now(timezone.utc).isoformat()}\n"
     record = f"Account: {account}\n{stamp}On {today().isoformat()}, {message}"
-    await save(dataset, record)
+    enqueue(dataset, record)
 
 
-@serialized
+# Raw Cognee chunks only. Filter by account and compute decisions per request.
+_snapshot = None
+_pending = set()
+OUTBOX = ROOT / "data_runtime" / "outbox"
+DYNAMIC = {name for name, path in DATASETS.items() if not path}
+
+
+async def warm():
+    global _snapshot
+    chunks = {name: [] for name in DYNAMIC}
+
+    async def fetch(dataset):
+        name = dataset.name
+        if name not in FILES and name not in DYNAMIC:
+            return
+        if name in DYNAMIC:
+            try:
+                if not await cognee.datasets.list_data(dataset.id):
+                    return
+            except Exception as exc:
+                log.warning("Dataset unavailable: %s (%s)", name, type(exc).__name__)
+                return
+        hits = await recall("Account profiles and service history", datasets=[name],
+                            query_type=cognee.SearchType.CHUNKS, auto_route=False,
+                            scope="graph", top_k=100)
+        if hits:
+            chunks[name] = [h.text.strip() for h in hits]
+
+    await asyncio.gather(*(fetch(d) for d in await cognee.datasets.list_datasets()))
+    _snapshot = chunks
+    for path in OUTBOX.glob("*.json"):
+        enqueue(*json.loads(path.read_text()), path=path)
+
+
+def enqueue(dataset, record, path=None):
+    if path is None:
+        from uuid import uuid4
+        OUTBOX.mkdir(parents=True, exist_ok=True)
+        path = OUTBOX / (uuid4().hex + ".json")
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps([dataset, record]))
+        tmp.replace(path)
+    if _snapshot is not None and record not in _snapshot[dataset]:
+        _snapshot[dataset].append(record)
+
+    async def flush():
+        try:
+            async with _write_lock:
+                # Reset may have discarded this pending write while it waited.
+                if path.exists():
+                    await save(dataset, record)
+                    path.unlink(missing_ok=True)
+        except Exception as exc:
+            log.warning("Queued %s for startup retry (%s)", dataset, type(exc).__name__)
+
+    task = asyncio.create_task(flush())
+    _pending.add(task)
+    task.add_done_callback(_pending.discard)
+
+
+async def drain():
+    while _pending:
+        await asyncio.gather(*_pending)
+
+
 async def save(dataset, record):
     start = monotonic()
     await cognee.remember(record, dataset_name=dataset, self_improvement=False)
@@ -194,27 +258,40 @@ def today():
 async def launch():
     day = today() + timedelta(days=30)
     CLOCK.parent.mkdir(exist_ok=True)
-    await save("campaigns", f"Campaign TRAVEL-FEE-WAIVE launched {day}: Voyager Travel Card annual fee "
+    enqueue("campaigns", f"Campaign TRAVEL-FEE-WAIVE launched {day}: Voyager Travel Card annual fee "
                "($95) waived for one year for existing cardholders with marketing consent; apply on request.\n"
                "Customer name: Annual fee waiver on your Voyager Travel Card\n"
                "Customer offer: Would you like us to waive your $95 annual fee for one year?\n"
-               "Type: serve\nRequires ownership: Voyager Travel Card")
+               "Approval: Your annual fee waiver is approved and will show on your next statement.\n"
+               "Eligibility: Existing Voyager Travel Card holders with marketing consent.\nType: serve\nRequires ownership: Voyager Travel Card")
     tmp = CLOCK.with_suffix(".tmp")
     tmp.write_text(json.dumps({"today": str(day)}))
     tmp.replace(CLOCK)
 
 
-@serialized
 async def reset():
+    # Discard queued demo records, then wait only for the active Cognee write.
+    for path in OUTBOX.glob("*.json"):
+        path.unlink(missing_ok=True)
+    await _clear()
+
+
+@serialized
+async def _clear():
+    if _snapshot is not None:
+        for name in DYNAMIC:
+            _snapshot[name].clear()
     CLOCK.with_name("followups.jsonl").unlink(missing_ok=True)
     for dataset in await cognee.datasets.list_datasets():
-        if dataset.name in {"campaigns", "customer_requests", "feedback", "followups"}:
+        if dataset.name in DYNAMIC:
             if await cognee.datasets.list_data(dataset.id):
                 await cognee.datasets.empty_dataset(dataset.id)
     CLOCK.unlink(missing_ok=True)
 
 
 async def campaigns(query):
+    if _snapshot is not None:
+        return list(_snapshot["campaigns"])
     if "campaigns" not in {d.name for d in await cognee.datasets.list_datasets()}:
         return []
     hits = await recall(query, datasets=["campaigns"], query_type=cognee.SearchType.CHUNKS,
