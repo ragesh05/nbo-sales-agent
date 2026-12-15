@@ -89,8 +89,8 @@ body.why-open .why-ico{background:var(--brand);color:#fff;border-color:var(--bra
 .kicker svg{width:13px;height:13px}
 .so-tag{font-size:10px;letter-spacing:.14em;font-weight:800;opacity:.85}
 .so-amt{display:flex;align-items:flex-end;gap:12px;margin-top:14px}
-.so-amt b{font-size:52px;line-height:.9;font-weight:800;letter-spacing:-.05em}
-.so-amt span{font-size:13.5px;line-height:1.25;font-weight:600;opacity:.92;padding-bottom:3px}
+.so-amt b{white-space:nowrap;flex-shrink:0;font-size:clamp(40px,12vw,52px);line-height:.9;font-weight:800;letter-spacing:-.05em}
+.so-amt span{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:13.5px;line-height:1.25;font-weight:600;opacity:.92;padding-bottom:3px}
 .so-body{padding:14px 18px 16px}
 .offer-top{margin-bottom:6px}
 .tag{font-size:10px;letter-spacing:.12em;font-weight:800;padding:3px 7px;border-radius:6px;background:var(--mint);color:var(--brand)}
