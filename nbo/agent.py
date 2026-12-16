@@ -10,7 +10,7 @@ from typing import Literal
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-from . import memory
+from . import conversation, memory
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -292,6 +292,10 @@ def direct_reply(message, snippets):
         if shift and "late fee charged after payday changed" in source("billing"):
             return (f"Your salary payment moved from the {shift[1]} to the {shift[2]}. "
                     "That caused you to miss your payment due date, so you were charged a late fee.")
+    return noise_reply(message)
+
+
+def noise_reply(message):
     words = re.findall(r"[a-z]+", message.lower())
     noise_prefix = len(words) == 2 and re.fullmatch(r"[bcdfghjklmnpqrstvwxz]{4,}", words[0])
     if not words or noise_prefix or all(re.search(r"[bcdfghjklmnpqrstvwxz]{5}", w) or w in ("qwe", "asdf", "xyz") for w in words):
@@ -309,7 +313,25 @@ def visible_cards(cards, events, history, message):
     return []
 
 
+class ChatAnswer(BaseModel):
+    answer: str
+
+
 async def recommend(account, message, chat_history, banker=False):
+    message = message.strip()
+    introduce = (not banker and account.strip() and not any(t.get("card") for t in chat_history)
+                 and sum(t.get("role") == "user" for t in chat_history) < 2)
+    early = conversation.precheck(message, banker)
+    if early:
+        if early == conversation.REFUSAL and not banker:
+            noise = noise_reply(message)
+            if noise:
+                return conversation.reply(noise)
+        if introduce and early in conversation.INTRO_REPLIES:
+            return await introduce_offer(account, early)
+        return conversation.reply(early)
+    if not banker and BUILD_QUESTION.search(message):
+        return conversation.reply(conversation.REFUSAL)
     if BUILD_QUESTION.search(message) or not account.strip():
         snippets = []
         if not account.strip() and not BUILD_QUESTION.search(message):
@@ -352,12 +374,15 @@ async def recommend(account, message, chat_history, banker=False):
         return dict(answer=direct, experiences=[], memory=[], memory_notes=[], guard_log=[])
     need = care_field(hits, "Need")
     rejected = {e.title for e in events if e.reported and e.outcome == "rejected"}
-    annual = re.search(r"annual|waiver|yearly", message, re.I)
+    annual = (re.search(r"annual|waiver|yearly", message, re.I)
+              and re.search(r"fee|waiv|voyager|travel card", message, re.I))
     approved = any(e.outcome == "accepted" and "approved - applies" in e.reason for e in events)
     offers = re.search(
         r"\b(offers?|recommendations?|recommend|promotions?|deals?|suggestions?|"
-        r"what (?:do you have|can you offer) for me|travel card|savings? plan|pay rise|pay raise)\b",
+        r"what (?:do you have|can you offer) for me|pay rise|pay raise)\b",
         message, re.I)
+    if not banker and re.fullmatch(r"(?:travel card|savings? plan)[?.! ]*", message, re.I):
+        offers = True
     service = (re.search(r"do today", message, re.I)
                or (need == "Overseas decline" and re.search(r"declin", message, re.I))
                or (need == "Payday alignment" and re.search(r"late fee", message, re.I))
@@ -377,21 +402,38 @@ async def recommend(account, message, chat_history, banker=False):
           and any("Annual fee waivers require a live campaign." in h["text"] for h in hits if h["dataset"] == "playbook")):
         state = Assessment(intent="specific_request", unmet_request=message, answer="", signals=[],
                            open_issue=False, financial_stress=False, eligible_titles=[])
-    elif not banker and re.fullmatch(r"(hi|hello|hey)[!. ]*", message, re.I):
+    elif not banker and re.fullmatch(r"(hi|hello|hey|good morning|good afternoon|good evening)[!. ]*", message, re.I):
         state = Assessment(intent="greeting", answer="Hi! How can I help today?", signals=[],
                            open_issue=False, financial_stress=False, eligible_titles=[])
     elif confirmed_raise or not annual and (offers or (service and not banker)):
         state = Assessment(intent="offers" if offers else "service", answer=care_field(hits, "Greeting"),
                            signals=[], open_issue=False, financial_stress=False, eligible_titles=[])
+    elif not banker and not annual:
+        async with model() as client:
+            result = await generate(client, conversation.CHAT, ChatAnswer, message=message,
+                                    facts=conversation.evidence(current), refusal=conversation.REFUSAL)
+        if introduce and result.answer.strip() != conversation.REFUSAL:
+            return await introduce_offer(account, result.answer, hits)
+        return conversation.reply(result.answer)
     else:
         async with model() as client:
             state = await generate(client, RANK, Assessment, today=today.isoformat(), account=account,
                                    memory=[h for h in current if banker or h["dataset"] != "feedback"
                                            or " was rejected because " not in h["text"]],
-                                   history=[turn for turn in chat_history if turn.get("card") not in rejected],
+                                   history=[turn for turn in chat_history if banker and turn.get("card") not in rejected],
                                    message=message, banker=banker)
     if not banker and not confirmed_raise and state.intent in ("greeting", "offers"):
-        return await customer_offer(account, hits, greeting=state.intent == "greeting")
+        if state.intent == "offers":
+            return await customer_offer(account, hits)
+        return await introduce_offer(account, "Hi!", hits) if introduce else conversation.reply(state.answer)
+    if (introduce and direct and re.search(r"balance|mortgage|settlement|late fee", message, re.I)
+            and not re.search(r"lost|missing|misplaced|stolen", message, re.I)):
+        return await introduce_offer(account, direct, hits)
+    if introduce and state.intent == "service" and not cleared and not confirmed_raise:
+        if need == "Overseas decline":
+            return await customer_offer(account, hits, conversational=True)
+        if need in ("Settlement support", "Payday alignment"):
+            return await introduce_offer(account, state.answer, hits)
     if not banker and re.search(r"would you like a banker to review|Campaign [A-Z-]+|send an apology|pause .*promotion|pause upgrade|launched today|I will ensure", state.answer, re.I):
         state.answer = "How can I help with your account?"
     experiences, log = guard(state, snippets, events, today)
@@ -512,11 +554,24 @@ ACCEPTANCE = {
 
 
 async def greeting(account):
+    return conversation.reply(f"Hi {account.split()[0]}, how can I help today?")
+
+
+async def current_offer(account, *, conversational=False):
     records = await memory.recall_context(account, "Previous requests and service needs")
-    return await customer_offer(account, records, greeting=True)
+    return await customer_offer(account, records, conversational=conversational)
 
 
-async def customer_offer(account, records, *, greeting=False):
+async def introduce_offer(account, answer, hits=None):
+    result = (await current_offer(account, conversational=True) if hits is None
+              else await customer_offer(account, hits, conversational=True))
+    if not result["experiences"] and "all set" not in result["answer"] and "unblocked" not in result["answer"]:
+        return conversation.reply(answer)
+    result["answer"] = answer.rstrip() + "\n\n" + result["answer"]
+    return result
+
+
+async def customer_offer(account, records, *, conversational=False):
     result = dict(answer="How can I help you today?", experiences=[], memory=[], guard_log=[])
     requests = [h for h in records if h["dataset"] == "customer_requests"]
     hits = [h for h in records if h["dataset"] != "campaigns"]
@@ -546,8 +601,7 @@ async def customer_offer(account, records, *, greeting=False):
                             outcome="accepted", reason="resolved inline", reported=True))
         cards, log = guard(state, sources, events, memory.today())
         log.insert(0, "Overseas decline resolved before checking offers")
-    if decline or (greeting and issues and care_field(hits, "Need") == "Overseas decline"
-                   and resolved(events, hits)):
+    if decline:
         prefix = "Sorry about that - your card's unblocked and the fee refunded. " + prefix
     if cards and cards[0]["timing"] == "Later":
         cards[0]["timing"] = "Now"
@@ -558,6 +612,15 @@ async def customer_offer(account, records, *, greeting=False):
     }
     answer = (intro.get(cards[0]["title"], care_field(hits, "Greeting")) if cards
               else "" if summary else "I don’t have a new offer for you right now.")
+    if conversational and cards:
+        prompts = {
+            "No-FX-fee travel card": "I noticed your travel spending is up. Would a card with no foreign transaction fees help?",
+            "Payday alignment": "your payday moved to the 25th. Would you like to move your payment date to match?",
+            "Settlement support": "you’ve reported two settlement delays. Would you like your relationship manager to discuss faster next-day settlement and a small working-capital loan?",
+            "Deposit renewal": "your fixed deposit matures in nine days. Would you like a single call to discuss renewal?",
+            "Savings plan": "would you like to set up a savings plan around your new payday?",
+        }
+        answer = "By the way, " + prompts.get(cards[0]["title"], answer)
     result.update(memory=sources, experiences=cards, guard_log=log, answer=(prefix + answer).strip(),
                   memory_notes=[f"{e.title} · {e.outcome}" for e in events if e.reported and e.outcome == "accepted"])
     if not campaign_allowed(hits, [], "", True):
@@ -582,6 +645,10 @@ async def customer_offer(account, records, *, greeting=False):
             stamp = re.search(r"On (\d{4}-\d\d-\d\d)", request["text"])
             ago = "last month" if stamp and 28 <= (memory.today() - date.fromisoformat(stamp[1])).days <= 31 else "previously"
             answer = f"Good news! You asked about a Voyager annual fee waiver {ago}. It’s now available."
+        if conversational:
+            answer = (f"By the way, you asked about a Voyager annual fee waiver {ago}. "
+                      "Would you like to waive the $95 fee this year?" if request else
+                      "By the way, would you like to waive your $95 Voyager annual fee this year?")
         live_id = f"S{len(sources)+1}"
         sources.append(dict(live, id=live_id))
         citations.insert(1, live_id)

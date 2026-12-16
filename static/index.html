@@ -518,7 +518,7 @@ function card(item,response){
         if(resolved)buttons.textContent='Resolved ✓'
         else{
           buttons.innerHTML=ic.check
-          buttons.append(saved.message)
+          buttons.append(!banker && outcome==='accepted' ? 'You’re all set! '+saved.message : saved.message)
         }
       })
     }
@@ -621,7 +621,7 @@ function ask(message){
   })
 }
 $('compose').onsubmit=e=>{e.preventDefault();ask($('question').value)}
-for(const text of ['Any offers for me?','Can you waive the annual fee on my travel card?','Why was I charged a late fee?','My card was declined abroad','How were you built?']){
+for(const text of ['Any offers for me?','Can you waive the annual fee on my travel card?','Why was I charged a late fee?','My card was declined abroad','What is APR?']){
   add($('chips'),'button',text).onclick=()=>ask(text)
 }
 $('callback').onclick=()=>run(async()=>{

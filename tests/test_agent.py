@@ -121,7 +121,7 @@ class GreetingTests(IsolatedAsyncioTestCase):
              patch.object(agent.memory, "today", return_value=date(2027, 1, 14)), \
              patch.object(agent, "model", MagicMock()), \
              patch.object(agent, "generate", AsyncMock(return_value=match)):
-            result = await agent.greeting(account)
+            result = await agent.current_offer(account)
             search.assert_awaited_once_with(question)
             self.assertLess(result["answer"].index("unblock"), result["answer"].index("Good news"))
             self.assertIn("last month", result["answer"])
@@ -129,4 +129,4 @@ class GreetingTests(IsolatedAsyncioTestCase):
             self.assertEqual(result["experiences"][0]["citations"], ["S1", "S2"])
             self.assertEqual([h["dataset"] for h in result["memory"][:2]], ["customer_requests", "campaigns"])
             hits.append(dict(dataset="feedback", text=f"Account: {account}\nOn 2027-01-14, the outcome for serve: Campaign TEST was accepted because yes."))
-            self.assertEqual((await agent.greeting(account))["experiences"][0]["title"], "No-FX-fee travel card")
+            self.assertEqual((await agent.current_offer(account))["experiences"][0]["title"], "No-FX-fee travel card")

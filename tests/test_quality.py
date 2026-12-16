@@ -88,13 +88,14 @@ class QualityTests(IsolatedAsyncioTestCase):
         with patch.object(memory, "recall_context", AsyncMock(return_value=hits)), \
              patch.object(memory, "_record", AsyncMock()) as record:
             report = await agent.recommend(account, "My card was declined abroad", [])
-            record.assert_not_awaited()
+            record.assert_awaited_once()
+            self.assertEqual(record.await_args.args[:2], ("feedback", account))
+            self.assertIn("resolved inline", record.await_args.args[2])
+            record.reset_mock()
             card, = report["experiences"]
-            self.assertEqual(card["type"], "serve")
-            self.assertEqual(card["status"], "resolved")
+            self.assertEqual(card["title"], "No-FX-fee travel card")
             for word in ("unblock", "refund"):
-                self.assertIn(word, card["customer_message"].lower())
-            self.assertEqual(report["answer"], "Sorry about that - your card is unblocked and the decline fee is being refunded.")
+                self.assertLess(report["answer"].index(word), report["answer"].index("By the way"))
             request = await agent.recommend(account, "Can you waive the annual fee on my travel card?", [])
             record.assert_awaited_once()
             self.assertEqual(record.await_args.args[:2], ("customer_requests", account))

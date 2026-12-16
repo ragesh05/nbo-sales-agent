@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 
-from nbo import agent, graph, memory
+from nbo import agent, conversation, graph, memory
 
 log = logging.getLogger("uvicorn.error")
 
@@ -73,6 +73,11 @@ async def index():
     return FileResponse(memory.ROOT / "static/index.html")
 
 
+@app.get("/console")
+async def console():
+    return FileResponse(memory.ROOT / "static/console.html")
+
+
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
@@ -114,7 +119,7 @@ class Followup(Record):
 async def quick_reply(body):
     """Deterministic answer from the local snapshot: the customer's current offer, no model call."""
     try:
-        result = await asyncio.wait_for(agent.greeting(body.account), 1.0) if body.account else None
+        result = await asyncio.wait_for(agent.current_offer(body.account), 1.0) if body.account else None
     except Exception:
         result = None
     if not result:
@@ -139,7 +144,8 @@ async def chat(body: Chat):
     if not body.banker and result["experiences"] and result["experiences"][0]["title"] == "Overseas decline":
         result["answer"] += (" I’m sorry you had to call three times about a payment abroad. "
                              "You can try your card again now.")
-    return graph.record(result, body.account, "banker" if body.banker else "customer", body.message)
+    recorded = graph.record(result, body.account, "banker" if body.banker else "customer", body.message)
+    return recorded if body.banker else conversation.customer_response(recorded)
 
 
 @app.get("/api/responses")
@@ -222,7 +228,7 @@ async def followups(account: str):
 async def greeting(customer: str):
     if customer not in await accounts():
         raise HTTPException(404, "Unknown customer")
-    return graph.record(await agent.greeting(customer), customer, "greeting")
+    return conversation.customer_response(graph.record(await agent.greeting(customer), customer, "greeting"))
 
 
 @app.get("/api/campaigns")

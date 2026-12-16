@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Response graph · Bank console</title>
+<style>
+:root{--line:#ceded7;--ink:#12392e;--muted:#40594f;--f:system-ui,sans-serif}
+body{max-width:1100px;margin:auto;padding:24px 16px;font:16px var(--f);color:var(--ink)}
+header{color:#11785e;font-weight:600}
+h1{margin:6px 0 24px}
+button{cursor:pointer;box-sizing:border-box}
+#recent{display:flex;gap:8px;overflow:auto;padding:4px 2px 12px}
+#recent button{flex:0 0 230px;min-width:0;text-align:left;padding:12px;border:1px solid var(--line);border-radius:14px;background:white;color:var(--ink);font:inherit;font-size:13px}
+#recent [aria-pressed=true]{background:#e4f7ef;border-color:#11785e}
+#recent span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-top:5px}
+#diagram{max-height:65dvh;overflow:auto;overflow-wrap:anywhere}
+#diagram svg{width:100%;height:auto;display:block;stroke:none;stroke-width:1.5}
+#diagram pre{white-space:pre-wrap;font:13px/1.6 var(--f);color:var(--muted)}
+</style>
+</head>
+<body>
+<header>Bank console</header>
+<main>
+<h1>Response graph</h1>
+<div id="recent" role="group" aria-label="Recent responses"></div>
+<div id="diagram" aria-live="polite"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+async function loadResponses(){
+  const list=$('recent'), box=$('diagram')
+  list.replaceChildren()
+  box.textContent='Loading responses…'
+  try{
+    const rows=await api('responses')
+    if(!rows.length)box.textContent='No recent responses'
+    for(const row of rows){
+      const button=add(list,'button')
+      const time=new Date(row.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
+      add(button,'b',(row.customer||'All customers')+' · '+time)
+      add(button,'span',row.view+' · '+(row.message||'Greeting'))
+      button.onclick=async()=>{
+        for(const b of list.children)b.setAttribute('aria-pressed',b===button)
+        box.textContent='Loading graph…'
+        try{
+          const graph=await api('responses/'+row.id)
+          if(button.matches('[aria-pressed=true]'))drawGraph(box,graph)
+        }catch(error){box.textContent=error.message}
+      }
+    }
+    list.firstChild?.click()
+  }catch(error){box.textContent=error.message}
+}
+function drawGraph(box,{nodes,edges}){
+  box.replaceChildren()
+  const mobile=box.clientWidth<760, memories=nodes.filter(n=>n.kind==='memory')
+  const width=mobile?330:1040
+  const measure=document.createElement('canvas').getContext('2d')
+  measure.font='13px '+getComputedStyle(box).fontFamily
+  const labels=new Map()
+  let half=34
+  for(const n of nodes){
+    const w=mobile?212:n.kind==='memory'?216:n.kind==='customer'?166:184
+    const title=n.label.split('\n')[0].replace(/^Source: \S+\s*/i,'').replace('## '+nodes[0].label+' ','')
+    const rows=['']
+    for(const word of title.split(/\s+/)){
+      if(rows.at(-1) && measure.measureText(rows.at(-1)+' '+word).width>w-20)rows.push('')
+      if(rows.at(-1))rows[rows.length-1]+=' '
+      for(const ch of word){
+        if(measure.measureText(rows.at(-1)+ch).width>w-20)rows.push('')
+        rows[rows.length-1]+=ch
+      }
+    }
+    labels.set(n.id,{rows,w})
+    half=Math.max(half,20+rows.length*8)
+  }
+  const step=half*2+(mobile?42:24)
+  const height=step*(mobile?memories.length+3:Math.max(2,memories.length))
+  function svg(tag,attrs,text,parent=box){
+    const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+    for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
+    if(text)el.textContent=text
+    parent.append(el)
+    return el
+  }
+  const canvas=svg('svg',{viewBox:'0 0 '+width+' '+height,'text-anchor':'middle','font-size':13})
+  const colors={customer:'#095942',memory:'#285b92',decision:'#895117',experience:'#67449a'}
+  const coords={}
+  for(const n of nodes){
+    const i=memories.indexOf(n)
+    const positions=mobile?
+      {customer:[165,step/2],memory:[165,(i+1.5)*step],decision:[165,height-1.5*step],experience:[165,height-step/2]}:
+      {customer:[85,height/2],memory:[390,(i+.5)*step],decision:[700,height/2],experience:[945,height/2]}
+    const [x,y]=positions[n.kind]
+    coords[n.id]={x,y,...labels.get(n.id)}
+  }
+  const lines=svg('g',{},'',canvas)
+  for(const e of edges){
+    const a=coords[e.from], b=coords[e.to]
+    const left=e.label==='remembered', right=e.to==='decision' && memories.length
+    let path,x,y
+    if(mobile && (left||right)){
+      const rail=left?14:316
+      path='M'+(a.x+(left?-106:106))+' '+a.y+' H'+rail+' V'+b.y+' H'+(b.x+(left?-106:106))
+      x=left?58:270
+      y=(left?b.y:a.y)-half-12
+    }else if(mobile){
+      path='M165 '+(a.y+half)+' V'+(b.y-half)
+      x=165;y=(a.y+b.y)/2
+    }else{
+      const start=a.x+a.w/2,end=b.x-b.w/2
+      x=(start+end)/2;y=left?b.y:a.y
+      path='M'+start+' '+a.y+' H'+x+' V'+b.y+' H'+end
+    }
+    svg('path',{d:path,stroke:'#a1b6ae',fill:'none'},'',lines)
+    svg('text',{x,y:y+4,fill:'#40594f','font-size':11,stroke:'white','stroke-width':5,'paint-order':'stroke'},e.label,canvas)
+  }
+  for(const n of nodes){
+    const {x,y,w,rows}=coords[n.id],color=colors[n.kind]
+    const group=svg('g',{},'',canvas)
+    svg('title',{},n.label,group)
+    svg('rect',{x:x-w/2,y:y-half,width:w,height:half*2,rx:13,fill:color,'fill-opacity':.09},'',group)
+    const badge=n.dataset||n.kind
+    const bw=Math.min(w-8,badge.length*7.5+18)
+    svg('rect',{x:x-bw/2,y:y-half+7,width:bw,height:20,rx:10,fill:color},'',group)
+    svg('text',{x,y:y-half+21,fill:'white','font-size':12},badge,group)
+    rows.forEach((line,i)=>svg('text',{x,y:y-half+43+i*16,fill:color},line,group))
+  }
+  add(box,'pre',nodes.slice(-2).map(n=>n.label).join('\n\n'))
+}
+function add(parent,tag,text='',cls=''){
+  const node=document.createElement(tag)
+  node.textContent=text
+  node.className=cls
+  parent.append(node)
+  return node
+}
+async function api(path){
+  const res=await fetch('/api/'+path)
+  const result=await res.json()
+  if(!res.ok)throw Error(typeof result.detail==='string'?result.detail:'Please try again.')
+  return result
+}
+loadResponses()
+</script>
+</body>
+</html>
