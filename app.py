@@ -249,4 +249,5 @@ async def launch():
 async def reset():
     await memory.reset()
     graph.recent.clear()
+    agent.clear_conversations()
     return {"today": memory.today()}

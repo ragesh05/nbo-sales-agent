@@ -319,6 +319,8 @@ class ChatAnswer(BaseModel):
 
 async def recommend(account, message, chat_history, banker=False):
     message = message.strip()
+    if not chat_history and not banker:
+        new_conversation(account)  # no prior turns: a fresh conversation
     introduce = (not banker and account.strip() and not any(t.get("card") for t in chat_history)
                  and sum(t.get("role") == "user" for t in chat_history) < 2)
     early = conversation.precheck(message, banker)
@@ -554,6 +556,7 @@ ACCEPTANCE = {
 
 
 async def greeting(account):
+    new_conversation(account)
     return conversation.reply(f"Hi {account.split()[0]}, how can I help today?")
 
 
@@ -562,11 +565,28 @@ async def current_offer(account, *, conversational=False):
     return await customer_offer(account, records, conversational=conversational)
 
 
+_introduced = {}  # account -> offer titles already brought up in the current conversation
+
+
+def new_conversation(account):
+    _introduced.pop(account, None)
+
+
+def clear_conversations():
+    _introduced.clear()
+
+
 async def introduce_offer(account, answer, hits=None):
     result = (await current_offer(account, conversational=True) if hits is None
               else await customer_offer(account, hits, conversational=True))
     if not result["experiences"] and "all set" not in result["answer"] and "unblocked" not in result["answer"]:
         return conversation.reply(answer)
+    # bring each offer up only once per conversation; later turns get the plain reply
+    key = result["experiences"][0]["title"] if result["experiences"] else result["answer"]
+    seen = _introduced.setdefault(account, set())
+    if key in seen:
+        return conversation.reply(answer)
+    seen.add(key)
     result["answer"] = answer.rstrip() + "\n\n" + result["answer"]
     return result
 
