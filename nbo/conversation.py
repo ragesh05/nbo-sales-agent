@@ -35,7 +35,7 @@ BANKING = re.compile(
     r"interest|loans?|mortgages?|overdrafts?|atm|pin|checks?|cheques?|cash|money|funds?|"
     r"fraud|scam\w*|dispute\w*|refunds?|statements?|bills?|billing|salary|pay\w*|raise|"
     r"settlements?|declined?|waiv\w*|voyager|offers?|deals?|promotions?|"
-    r"budget\w*|afford|routing|iban|ach|zelle|branch\w*|rewards?|"
+    r"spend\w*|purchases?|budget\w*|afford|routing|iban|ach|zelle|branch\w*|rewards?|"
     r"what do you have for me|do today|harbor & pine)\b")
 
 
